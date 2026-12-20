@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
 
@@ -13,7 +14,7 @@ const generateRefreshToken = (userId: string) => {
   return jwt.sign(
     { sub: userId },
     env.JWT_REFRESH_SECRET,
-    { expiresIn: "15d"}
+    { expiresIn: "7d", jwtid: randomUUID() }
   );
 };
 

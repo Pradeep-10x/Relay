@@ -93,7 +93,15 @@ export const loginUser = async(data: {
 }
 
 export const refreshTokens = async(oldToken: string) => {
-  const payload = verifyRefreshToken(oldToken) as { sub: string };
+  let payload;
+  try {
+    payload = verifyRefreshToken(oldToken);
+  } catch {
+    throw new ApiError(401, "Invalid or expired refresh token");
+  }
+  if (typeof payload === "string" || !payload.sub) {
+    throw new ApiError(401, "Invalid refresh token");
+  }
 
   const hashedOld = hashToken(oldToken);
 
@@ -122,19 +130,20 @@ export const refreshTokens = async(oldToken: string) => {
   const newRefreshToken = generateRefreshToken(payload.sub);
 
   // Rotate: revoke the old token and store the new one atomically
-  await prisma.$transaction([
-    prisma.refreshToken.update({
-      where: { id: stored.id },
+  await prisma.$transaction(async (tx) => {
+    const revoked = await tx.refreshToken.updateMany({
+      where: { id: stored.id, revoked: false },
       data: { revoked: true },
-    }),
-    prisma.refreshToken.create({
+    });
+    if (!revoked.count) throw new ApiError(401, "Refresh token already used");
+    await tx.refreshToken.create({
       data: {
         token: hashToken(newRefreshToken),
-        userId: payload.sub,
+        userId: user.id,
         expiresAt: addDays(new Date(), 7),
       },
-    }),
-  ]);
+    });
+  });
 
   return {
     accessToken: newAccessToken,
