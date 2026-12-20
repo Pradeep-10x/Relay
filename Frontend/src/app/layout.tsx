@@ -11,7 +11,7 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: 'Relay — Project Management',
+  title: 'Relay',
   description: 'Project management for engineering teams. Track issues, link blockers, and move work through your team’s workflow.',
 }
 
