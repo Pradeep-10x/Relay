@@ -1,3 +1,4 @@
+import { registerSchema } from "../auth/auth.schema.js";
 import { z } from "zod";
 
 export const updateAvatarKeySchema = z.object({
@@ -12,5 +13,5 @@ export const updateProfileSchema = z.object({
 
 export const changePasswordSchema = z.object({
   oldPassword: z.string().min(6, "Old password must be at least 6 characters"),
-  newPassword: z.string().min(6, "New password must be at least 6 characters"),
+  newPassword: registerSchema.shape.password,
 });
