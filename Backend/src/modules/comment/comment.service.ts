@@ -3,33 +3,26 @@ import { ApiError } from "../../utils/ApiError.js";
 import { createNotificationService } from "../notification/notification.services.js";
 import { extractMentions } from "../../utils/mentionParser.js";
 
+async function requireIssueMember(issueId: string, userId: string) {
+  const issue = await prisma.issue.findUnique({
+    where: { id: issueId, isDeleted: false },
+    select: { projectId: true },
+  });
+  if (!issue) throw new ApiError(404, "Issue not found");
+
+  const membership = await prisma.projectMember.findUnique({
+    where: { userId_projectId: { userId, projectId: issue.projectId } },
+  });
+  if (!membership) throw new ApiError(403, "Not a project member");
+  return issue;
+}
+
 export const createCommentService = async (
   issueId: string,
   userId: string,
   content: string
 ) => {
-     const issue = await prisma.issue.findUnique({
-      where: { id: issueId },
-      select: { id: true, projectId: true },
-     });
-
-     if (!issue) {
-      throw new ApiError(404, "Issue not found");
-     }
-
-     const membership = await prisma.projectMember.findUnique({
-      where: {
-        userId_projectId: {
-          userId,
-          projectId: issue.projectId,
-        },
-      },
-     });
-
-     if (!membership) {
-      throw new ApiError(403, "Not a project member");
-     }
-
+     const issue = await requireIssueMember(issueId, userId);
 
      const comment = await prisma.issueComment.create({
       data: {
@@ -76,7 +69,9 @@ export const createCommentService = async (
     
 export const getIssueCommentsService = async (
   issueId: string,
+  userId: string,
   limit: number = 100 ) => {
+  await requireIssueMember(issueId, userId);
 
   // Bound the result set so a very active issue can't return unbounded rows.
   const take = Math.min(Math.max(limit, 1), 200);
@@ -103,13 +98,14 @@ export const editCommentService = async (
   userId: string,
   content: string ) => {
     const comment = await prisma.issueComment.findUnique({
-      where: { id: commentId },
+      where: { id: commentId, deleted: false },
     });
 
     if (!comment) {
       throw new ApiError(404, "Comment not found");
     }
 
+    await requireIssueMember(comment.issueId, userId);
     if (comment.userId !== userId) {
       throw new ApiError(403, "You can edit only your comments");
     }
@@ -124,13 +120,14 @@ export const deleteCommentService = async (
   commentId: string,
   userId: string ) => {
     const comment = await prisma.issueComment.findUnique({
-      where: { id: commentId },
+      where: { id: commentId, deleted: false },
     });
 
     if (!comment) {
       throw new ApiError(404, "Comment not found");
     }
 
+    await requireIssueMember(comment.issueId, userId);
     if (comment.userId !== userId) {
       throw new ApiError(403, "You can delete only your comments");
     }

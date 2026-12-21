@@ -4,7 +4,7 @@ import { createCommentService, getIssueCommentsService, editCommentService, dele
 import { commentParamsSchema, createCommentSchema, editCommentSchema } from "./comment.schema.js";
 
 export const createComment = asyncHandler(async (req: Request, res: Response) => {
-    const { issueId, content } = createCommentSchema.parse(req.body);
+    const { issueId, content } = createCommentSchema.parse({ ...req.body, issueId: req.params.issueId });
     const userId = req.user!?.id;
     const comment = await createCommentService(issueId, userId!, content);
     res.status(201).json({ success: true, data: comment });
@@ -12,7 +12,7 @@ export const createComment = asyncHandler(async (req: Request, res: Response) =>
 
 export const getIssueComments = asyncHandler(async (req: Request, res: Response) => {
     const { issueId } = commentParamsSchema.parse(req.params);
-    const comments = await getIssueCommentsService(issueId as string);
+    const comments = await getIssueCommentsService(issueId as string, req.user!.id);
     res.status(200).json({ success: true, data: comments });
 });
 

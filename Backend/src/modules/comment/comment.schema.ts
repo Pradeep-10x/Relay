@@ -6,10 +6,10 @@ export const commentParamsSchema = z.object({
 });
 
 export const createCommentSchema = z.object({
-  content: z.string().min(1, "Content is required").max(1000),
+  content: z.string().trim().min(1, "Content is required").max(1000),
   issueId: z.string().min(1, "Issue ID is required"),
 });
 
 export const editCommentSchema = z.object({
-  content: z.string().min(1, "Content is required").max(1000),
+  content: z.string().trim().min(1, "Content is required").max(1000),
 });
