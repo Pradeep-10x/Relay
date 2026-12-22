@@ -201,8 +201,8 @@ export const updateIssueStateService = async (
       }
     }
 
-    const targetState = await tx.workflowState.findUnique({
-      where: { id: targetStateId },
+    const targetState = await tx.workflowState.findFirst({
+      where: { id: targetStateId, projectId: issue.projectId },
       select: { name: true },
     });
 
@@ -210,39 +210,19 @@ export const updateIssueStateService = async (
       throw new ApiError(404, "Target state not found");
     }
 
-  
+    if (targetState.name === "DONE") {
+      const unresolvedBlocker = await tx.issueDependency.findFirst({
+        where: {
+          blockedId: issue.id,
+          blocker: { stateId: { not: targetStateId } },
+        },
+      });
 
-const doneState = await tx.workflowState.findFirst({
-  where: {
-    projectId: issue.projectId,
-    name: "DONE",
-  },
-  select: { id: true },
-});
+      if (unresolvedBlocker) {
+        throw new ApiError(400, "Cannot move to DONE while blockers are unresolved");
+      }
+    }
 
-if (!doneState) {
-  throw new ApiError(500, "DONE state not configured");
-}
-
-const unresolvedBlockers = await tx.issueDependency.findFirst({
-  where: {
-    blockedId: issue.id, 
-    blocker: {
-      stateId: {
-        not: doneState.id,
-      },
-    },
-  },
-});
-
-if (unresolvedBlockers) {
-  throw new ApiError(
-    400,
-    "Cannot move to DONE while blockers are unresolved"
-  );
-}
-
-    
     try {
       const updated = await tx.issue.update({
         where: {
@@ -306,7 +286,7 @@ export const addIssueDependencyService = async (
     }
 
     const blockerIssue = await tx.issue.findUnique({
-      where: { id: blockerId },
+      where: { id: blockerId, projectId: issue.projectId, isDeleted: false },
       select: { id: true },
     });
 
@@ -753,6 +733,7 @@ export const getIssueByIdService = async (issueId: string, userId: string) => {
       blocking: { include: { blocked: { select: { id: true, key: true, title: true, state: true } } } },
       blockedBy: { include: { blocker: { select: { id: true, key: true, title: true, state: true } } } },
       issueComments: {
+        where: { deleted: false },
         include: { user: { select: { id: true, name: true, avatar: true } } },
         orderBy: { createdAt: "desc" },
       },
