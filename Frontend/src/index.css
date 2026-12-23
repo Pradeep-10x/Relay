@@ -1823,3 +1823,8 @@ html {
     linear-gradient(90deg, #20202708 1px, transparent 1px);
   background-size: auto, 36px 36px, 36px 36px;
 }
+
+@keyframes toast-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
