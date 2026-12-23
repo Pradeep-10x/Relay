@@ -1,86 +1,40 @@
-const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+export const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
-let isRefreshing = false;
-let failedQueue: { resolve: (token: string | null) => void; reject: (err: Error) => void }[] = [];
+let refreshing: Promise<string | null> | undefined;
 
-const processQueue = (error: Error | null, token: string | null = null) => {
-    failedQueue.forEach(prom => {
-        if (error) {
-            prom.reject(error);
-        } else {
-            prom.resolve(token);
-        }
+async function refreshSession() {
+    const response = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
     });
-    failedQueue = [];
-};
+    if (response.status === 401) {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('activeWorkspaceId');
+        window.location.replace('/auth');
+        return null;
+    }
+    if (!response.ok) throw new Error('Could not refresh your session. Please try again.');
+    const { accessToken } = await response.json();
+    if (!accessToken) throw new Error('Missing access token');
+    localStorage.setItem('accessToken', accessToken);
+    return accessToken as string;
+}
 
 export async function apiFetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
-    let token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
-
-    const getHeaders = (t: string | null) => {
-        const headers = { ...options.headers } as Record<string, string>;
-        if (t) {
-            headers['Authorization'] = `Bearer ${t}`;
-        }
-        return headers;
+    const send = (token: string | null) => {
+        const headers = new Headers(options.headers);
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+        return fetch(`${baseUrl}${endpoint}`, { ...options, headers });
     };
 
-    let res = await fetch(`${baseUrl}${endpoint}`, {
-        ...options,
-        headers: getHeaders(token)
-    });
+    const token = typeof window === 'undefined' ? null : localStorage.getItem('accessToken');
+    const response = await send(token);
+    if (response.status !== 401 || typeof window === 'undefined') return response;
 
-    if (res.status === 401) {
-        if (!isRefreshing) {
-            isRefreshing = true;
-            try {
-                const refreshRes = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
-                    method: 'POST',
-                    credentials: 'include'
-                });
-
-                if (refreshRes.ok) {
-                    const data = await refreshRes.json();
-                    const newAccessToken = data.accessToken;
-                    if (typeof window !== 'undefined') {
-                        localStorage.setItem('accessToken', newAccessToken);
-                    }
-                    isRefreshing = false;
-                    processQueue(null, newAccessToken);
-                    
-                    // Retry original req
-                    res = await fetch(`${baseUrl}${endpoint}`, {
-                        ...options,
-                        headers: getHeaders(newAccessToken)
-                    });
-                } else {
-                    throw new Error("Refresh failed");
-                }
-            } catch (err) {
-                isRefreshing = false;
-                processQueue(err as Error, null);
-                if (typeof window !== 'undefined') {
-                    localStorage.removeItem('accessToken');
-                    localStorage.removeItem('activeWorkspaceId');
-                    window.location.href = '/auth';
-                }
-                return res; // return 401
-            }
-        } else {
-            // wait for refresh 
-            try {
-                const newToken = await new Promise<string | null>((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                });
-                res = await fetch(`${baseUrl}${endpoint}`, {
-                    ...options,
-                    headers: getHeaders(newToken)
-                });
-            } catch (err) {
-                return res; 
-            }
-        }
-    }
-
-    return res;
+    // A parallel request may already have rotated the refresh cookie.
+    const current = localStorage.getItem('accessToken');
+    if (current !== token) return current ? send(current) : response;
+    refreshing ??= refreshSession().finally(() => { refreshing = undefined });
+    const renewed = await refreshing;
+    return renewed ? send(renewed) : response;
 }

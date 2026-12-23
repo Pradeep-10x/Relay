@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Inter } from 'next/font/google';
 import { useProjects } from '@/hooks/useProjects';
+import { baseUrl } from '@/lib/api';
 import { useUser } from '@/hooks/useUser';
 
 const firaSans = Inter({ 
@@ -32,7 +33,6 @@ export function Sidebar({ mobile = false }: { mobile?: boolean } = {}) {
 
     const handleLogout = async () => {
         try {
-            const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
             const token = localStorage.getItem('accessToken');
             await fetch(`${baseUrl}/api/v1/auth/logout/`, {
                 method: 'POST',
