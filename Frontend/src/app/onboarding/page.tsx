@@ -1,5 +1,7 @@
 'use client';
 
+import { useToast } from '@/components/providers';
+
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
@@ -37,36 +39,41 @@ export default function OnboardingPage() {
     const [actionLoading, setActionLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
 
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
+    const notify = useToast();
 
     useEffect(() => {
         const fetchInitialData = async () => {
             try {
-                const token = localStorage.getItem('accessToken');
-                const headers = token ? { 'Authorization': `Bearer ${token}` } : undefined;
+                const pending = sessionStorage.getItem('workspaceInvite');
+                if (pending) {
+                    setIsJoining(true);
+                    if (pending === 'invalid') {
+                        setErrorMsg('This invitation link is incomplete. Paste a valid link or code.');
+                    } else {
+                        setInviteCode(pending);
+                    }
+                }
 
                 // Fetch User
                 const userRes = await apiFetch(`/api/v1/user/me`);
                 if (!userRes.ok) throw new Error('Failed to load user');
                 const userData = await userRes.json();
                 setUser(userData.user || userData);
+                sessionStorage.removeItem('workspaceInvite');
 
                 // Fetch Workspaces
                 const wsRes = await apiFetch(`/api/v1/workspace`);
-                if (wsRes.ok) {
-                    const wsData = await wsRes.json();
-                    setWorkspaces(wsData.workspaces || []);
-                }
-            } catch (err) {
-                console.error(err);
-                // If unauthorized, go back to auth
-                router.push('/auth');
+                if (!wsRes.ok) throw new Error("Couldn’t load workspaces.");
+                const wsData = await wsRes.json();
+                setWorkspaces(wsData.workspaces || []);
+            } catch {
+                setErrorMsg('Couldn’t load your workspaces. Reload to try again.');
             } finally {
                 setIsLoading(false);
             }
         };
         fetchInitialData();
-    }, [baseUrl, router]);
+    }, []);
 
     const handleCreateWorkspace = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -80,15 +87,14 @@ export default function OnboardingPage() {
                 headers: { 
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ name: newWorkspaceName })
+                body: JSON.stringify({ name: newWorkspaceName.trim() })
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || 'Failed to create workspace');
             
-            if (data.workspace?.id) {
-                localStorage.setItem('activeWorkspaceId', data.workspace.id);
-            }
-            router.push('/dashboard');
+            if (!data.workspace?.id) throw new Error('Missing workspace ID');
+            notify({ type: 'success', text: 'Workspace created.' });
+            selectWorkspace(data.workspace.id);
         } catch (err: any) {
             setErrorMsg(err.message);
             setActionLoading(false);
@@ -97,21 +103,24 @@ export default function OnboardingPage() {
 
     const handleJoinWorkspace = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!inviteCode.trim()) return;
+        const code = inviteCode.trim().replace(/^https?:\/\/[^/]+\/join\//i, '').split(/[?#]/)[0].replace(/\/$/, '');
+        if (!/^[a-f0-9]{64}$/i.test(code)) {
+            setErrorMsg('Paste the full invitation link or the 64-character code.');
+            return;
+        }
         
         setActionLoading(true);
         setErrorMsg('');
         try {
-            const res = await apiFetch(`/api/v1/workspace/${inviteCode}/join`, {
+            const res = await apiFetch(`/api/v1/workspace/${code}/join`, {
                 method: 'POST'
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.message || 'Failed to join workspace');
             
-            if (data.workspace?.id) {
-                localStorage.setItem('activeWorkspaceId', data.workspace.id);
-            }
-            router.push('/dashboard');
+            if (!data.workspace?.workspaceId) throw new Error('Missing workspace ID');
+            notify({ type: 'success', text: 'You joined the workspace.' });
+            selectWorkspace(data.workspace.workspaceId);
         } catch (err: any) {
             setErrorMsg(err.message);
             setActionLoading(false);
@@ -119,6 +128,7 @@ export default function OnboardingPage() {
     };
 
     const selectWorkspace = (id: string) => {
+        sessionStorage.removeItem('workspaceInvite');
         localStorage.setItem('activeWorkspaceId', id);
         router.push('/dashboard');
     };
@@ -196,7 +206,7 @@ export default function OnboardingPage() {
                 <motion.div variants={itemVariants} className="space-y-3 pt-2">
                     <AnimatePresence>
                         {errorMsg && (
-                            <motion.div 
+                            <motion.div role="alert"
                                 initial={{ opacity: 0, height: 0 }}
                                 animate={{ opacity: 1, height: 'auto' }}
                                 exit={{ opacity: 0, height: 0 }}
@@ -210,7 +220,7 @@ export default function OnboardingPage() {
                     {!isCreating && (
                         <div className="flex gap-2.5">
                             <Button 
-                                onClick={() => { setIsCreating(true); setIsJoining(false); }}
+                                onClick={() => { setErrorMsg(''); setIsCreating(true); setIsJoining(false); }}
                                 className="flex-1 h-11 transition-all rounded-[8px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 shadow-sm"
                             >
                                 <Plus className="mr-1.5" size={16} />
@@ -219,7 +229,7 @@ export default function OnboardingPage() {
                             
                             <Button 
                                 variant="outline"
-                                onClick={() => { setIsJoining(!isJoining); setIsCreating(false); }}
+                                onClick={() => { setErrorMsg(''); setIsJoining(!isJoining); setIsCreating(false); }}
                                 className={`w-28 h-11 border-zinc-200 dark:border-zinc-800 transition-all rounded-[8px] font-semibold shadow-sm ${isJoining ? 'bg-zinc-100 dark:bg-zinc-800 text-foreground' : 'bg-white dark:bg-zinc-950 text-muted-foreground hover:text-foreground hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}
                             >
                                 <LinkIcon className="mr-1.5" size={14} />

@@ -1,8 +1,10 @@
 'use client';
 
+import { useToast } from '@/components/providers';
+
 import Link from 'next/link';
 import React, { useRef, useState, useEffect } from 'react';
-import { ArrowUpRight, ArrowRight, ChevronLeft, ChevronRight, Users, FolderKanban, CheckCircle2, BarChart3, X, Copy, Check, MoreHorizontal, Trash2, UserMinus } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, ChevronLeft, ChevronRight, Users, FolderKanban, CheckCircle2, BarChart3, X, Copy, MoreHorizontal, Trash2, UserMinus } from 'lucide-react';
 import { Inter } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceOverview } from '@/hooks/useWorkspaceOverview';
@@ -25,7 +27,7 @@ export default function WorkspacePage() {
     const [isInviteOpen, setIsInviteOpen] = useState(false);
     const [inviteToken, setInviteToken] = useState<string | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const notify = useToast();
 
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
@@ -41,24 +43,35 @@ export default function WorkspacePage() {
     }, []);
 
     const handleDeleteWorkspace = async () => {
-        const res = await apiFetch(`/api/v1/workspace/${data?.workspaceId}/delete`, { method: 'DELETE' });
-        if (res.ok) {
+        if (!data) return;
+        try {
+            const res = await apiFetch(`/api/v1/workspace/${data.workspaceId}/delete`, { method: 'DELETE' });
+            if (!res.ok) throw new Error((await res.json()).message || 'Couldn’t delete this workspace.');
             localStorage.removeItem('activeWorkspaceId');
-            window.location.href = '/onboarding';
-        } else {
+            router.replace('/onboarding');
+            notify({ type: 'success', text: 'Workspace deleted.' });
+        } catch (error) {
+            notify({ type: 'error', text: error instanceof Error ? error.message : 'Couldn’t delete this workspace.' });
+        } finally {
             setConfirmDeleteWs(false);
         }
     };
 
     const handleRemoveMember = async () => {
-        if (!memberToRemove) return;
-        const res = await apiFetch(`/api/v1/workspace/${data?.workspaceId}/remove-member`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ memberId: memberToRemove.userId }),
-        });
-        setMemberToRemove(null);
-        if (res.ok) window.location.reload();
+        if (!memberToRemove || !data) return;
+        try {
+            const res = await apiFetch(`/api/v1/workspace/${data.workspaceId}/remove-member`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ memberId: memberToRemove.userId }),
+            });
+            if (!res.ok) throw new Error((await res.json()).message || 'Couldn’t remove this member.');
+            window.location.reload();
+        } catch (error) {
+            notify({ type: 'error', text: error instanceof Error ? error.message : 'Couldn’t remove this member.' });
+        } finally {
+            setMemberToRemove(null);
+        }
     };
 
     const handleGenerateInvite = async () => {
@@ -71,21 +84,24 @@ export default function WorkspacePage() {
                 const result = await res.json();
                 setInviteToken(result.invite.token);
             } else {
-                console.error('Failed to generate invite');
+                notify({ type: 'error', text: (await res.json()).message || 'Couldn’t create an invite.' });
             }
-        } catch (err) {
-            console.error('Failed to generate invite', err);
+        } catch {
+            notify({ type: 'error', text: 'Couldn’t create an invite. Please try again.' });
         } finally {
             setIsGenerating(false);
         }
     };
 
-    const handleCopy = () => {
+    const handleCopy = async () => {
         if (!inviteToken) return;
         const link = `${window.location.origin}/join/${inviteToken}`;
-        navigator.clipboard.writeText(link);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        try {
+            await navigator.clipboard.writeText(link);
+            notify({ type: 'success', text: 'Invite link copied.' });
+        } catch {
+            notify({ type: 'error', text: 'Clipboard unavailable. Select the link and copy it manually.' });
+        }
     };
 
     if (isLoading) {
@@ -284,15 +300,15 @@ export default function WorkspacePage() {
                                         <div className="space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
                                             <label className="text-[11px] font-bold tracking-widest text-zinc-500 uppercase">Share this link</label>
                                             <div className="flex items-center gap-2">
-                                                <div className="flex-1 h-10 px-3 flex items-center bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/50 rounded-md text-sky-600 dark:text-sky-400 font-mono text-[12px] overflow-hidden whitespace-nowrap overflow-ellipsis">
+                                                <div className="flex-1 min-w-0 select-all h-10 px-3 flex items-center bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/50 rounded-md text-sky-600 dark:text-sky-400 font-mono text-[12px] overflow-hidden whitespace-nowrap overflow-ellipsis">
                                                     {window.location.origin}/join/{inviteToken}
                                                 </div>
                                                 <button 
                                                     onClick={handleCopy}
                                                     className="w-10 h-10 flex items-center justify-center shrink-0 rounded-md bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-sm"
-                                                    title="Copy link"
+                                                    aria-label="Copy link" title="Copy link"
                                                 >
-                                                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                                                    <Copy size={16} />
                                                 </button>
                                             </div>
                                             <p className="text-[11px] text-zinc-500 font-medium">This link grants Member access and expires in 24 hours.</p>
