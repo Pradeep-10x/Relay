@@ -1,18 +1,17 @@
 'use client';
 
+import { useToast } from '@/components/providers';
+
 import React, { Suspense, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
+import { motion, type Variants } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import {
-	ChevronLeftIcon,
-	AlertCircle,
-	CheckCircle2,
-} from 'lucide-react';
+import { ChevronLeftIcon } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { baseUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 export default function AuthPage() {
@@ -33,15 +32,15 @@ function AuthForm() {
 	const [username, setUsername] = useState('');
 	
 	const [isLoading, setIsLoading] = useState(false);
-	const [toast, setToast] = useState<{message: string, type: 'error' | 'success'} | null>(null);
-
-	const showToast = (message: string, type: 'error' | 'success') => {
-		setToast({ message, type });
-		setTimeout(() => setToast(null), 4000);
-	};
+	const notify = useToast();
 
 	const isUsernameValid = username.length >= 3 && username.length <= 20 && /^[a-zA-Z0-9_]+$/.test(username);
-	const isPasswordValid = password.length >= 8 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+	const signupPassword = password.trim();
+	const isPasswordValid = isLogin ? password.length > 0 : (
+		signupPassword.length >= 8 && signupPassword.length <= 128 &&
+		/[a-z]/.test(signupPassword) && /[A-Z]/.test(signupPassword) &&
+		/[0-9]/.test(signupPassword) && /[^A-Za-z0-9]/.test(signupPassword)
+	);
 	const isEmailValid = /\S+@\S+\.\S+/.test(email);
 	const isNameValid = name.trim().length > 0;
 	
@@ -51,21 +50,21 @@ function AuthForm() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		setToast(null);
+		notify(null);
 		
+		if (isLoading) return;
 		if (!isFormValid) {
 			const missing = [];
 			if (!isLogin && !isNameValid) missing.push("Name");
 			if (!isLogin && !isUsernameValid) missing.push("Username");
-			if (!isEmailValid) missing.push("Email pattern");
-			if (!isPasswordValid) missing.push("Password requirements");
-			showToast(`Action needed: Please resolve ${missing.join(", ")}`, 'error');
+			if (!isEmailValid) missing.push("Email address");
+			if (!isPasswordValid) missing.push("Password");
+			notify({ type: 'error', text: 'Check these fields: ' + missing.join(', ') + '.' });
 			return;
 		}
 
 		setIsLoading(true);
 
-		const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
 		const endpoint = isLogin ? '/api/v1/auth/login' : '/api/v1/auth/register';
 		
 		const payload = isLogin 
@@ -75,35 +74,31 @@ function AuthForm() {
 		try {
 			const res = await fetch(`${baseUrl}${endpoint}`, {
 				method: 'POST',
+				credentials: 'include',
 				headers: {
 					'Content-Type': 'application/json',
 				},
 				body: JSON.stringify(payload),
 			});
 
-			const data = await res.json();
-
-			if (!res.ok) {
-				throw new Error(data.message || 'Authentication failed');
+			const data = await res.json().catch(() => null);
+			if (!res.ok || !data?.accessToken) {
+				notify({ type: 'error', text: data?.errors?.[0]?.message || data?.message || 'Sign-in failed. Please try again.' });
+				setIsLoading(false);
+				return;
 			}
 
-			if (data.accessToken) {
-				localStorage.setItem('accessToken', data.accessToken);
-			}
-			
-			showToast(isLogin ? "Welcome back!" : "Account created successfully!", 'success');
-			setTimeout(() => {
-				router.push('/onboarding');
-			}, 1500);
-		} catch (error) {
-			showToast(error instanceof Error ? error.message : 'Authentication failed', 'error');
-		} finally {
+			localStorage.setItem('accessToken', data.accessToken);
+			localStorage.removeItem('activeWorkspaceId');
+			notify({ type: 'success', text: isLogin ? 'Signed in.' : 'Your account is ready.' });
+			router.replace('/onboarding');
+		} catch {
+			notify({ type: 'error', text: 'Couldn’t reach Relay. Check your connection and try again.' });
 			setIsLoading(false);
 		}
 	};
 
 	const handleGoogleLogin = () => {
-		const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 		window.location.href = `${baseUrl}/api/v1/auth/google`;
 	};
 
@@ -219,9 +214,9 @@ function AuthForm() {
 								onChange={(e) => setPassword(e.target.value)}
 								required
 							/>
-							<div className={cn("absolute left-0 top-full mt-2 w-max max-w-xs rounded-md bg-zinc-900 dark:bg-zinc-100 p-2 text-xs text-zinc-50 dark:text-zinc-900 shadow-lg z-50 transition-opacity", !isPasswordValid ? "hidden group-focus-within:block opacity-0 group-focus-within:opacity-100" : "hidden")}>
-								Must remain strictly secure:<br/>
-								• At least 8 characters<br/>
+							<div className={cn("absolute left-0 top-full mt-2 w-max max-w-xs rounded-md bg-zinc-900 dark:bg-zinc-100 p-2 text-xs text-zinc-50 dark:text-zinc-900 shadow-lg z-50 transition-opacity", !isLogin && !isPasswordValid ? "hidden group-focus-within:block opacity-0 group-focus-within:opacity-100" : "hidden")}>
+								Password:<br/>
+								• 8–128 characters<br/>
 								• One uppercase & one lowercase letter<br/>
 								• One number & one special character
 								<div className="absolute -top-1 left-4 h-2 w-2 rotate-45 bg-zinc-900 dark:bg-zinc-100"></div>
@@ -232,7 +227,7 @@ function AuthForm() {
 							type="submit" 
 							className={cn(
 								"w-full h-11 mt-6 rounded-lg font-semibold tracking-wide transition-all shadow-sm",
-								(!isFormValid || isLoading) ? "opacity-50 cursor-not-allowed bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-900 dark:hover:bg-zinc-100" : "bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+								isLoading ? "opacity-50 cursor-not-allowed bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:bg-zinc-900 dark:hover:bg-zinc-100" : "bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
 							)}
 							disabled={isLoading}
 						>
@@ -245,7 +240,7 @@ function AuthForm() {
 							href={isLogin ? '/auth?mode=signup' : '/auth'}
 							replace
 							scroll={false}
-							onClick={() => setToast(null)}
+							onClick={() => notify(null)}
 							className="text-foreground hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors underline underline-offset-4 decoration-zinc-300 hover:decoration-zinc-900 dark:decoration-zinc-700 dark:hover:decoration-zinc-100"
 						>
 							{isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
@@ -262,25 +257,6 @@ function AuthForm() {
 				</motion.div>
 			</div>
 
-			<AnimatePresence>
-				{toast && (
-					<motion.div
-						initial={{ opacity: 0, x: 50, scale: 0.95 }}
-						animate={{ opacity: 1, x: 0, scale: 1 }}
-						exit={{ opacity: 0, x: 50, scale: 0.95 }}
-						transition={{ type: "spring", stiffness: 400, damping: 30 }}
-						className={cn(
-							"fixed bottom-8 right-8 px-6 py-4 rounded-md shadow-xl z-50 flex items-center gap-3 border tracking-wide font-semibold text-sm",
-							toast.type === 'error' 
-								? "bg-red-50 text-red-600 border-red-200 dark:bg-red-950/50 dark:text-red-400 dark:border-red-900/50" 
-								: "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-900/50"
-						)}
-					>
-						{toast.type === 'error' ? <AlertCircle className="size-5" /> : <CheckCircle2 className="size-5" />}
-						{toast.message}
-					</motion.div>
-				)}
-			</AnimatePresence>
 		</main>
 	);
 }

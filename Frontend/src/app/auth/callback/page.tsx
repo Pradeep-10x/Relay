@@ -13,18 +13,19 @@ function CallbackHandler() {
   useEffect(() => {
     if (error) {
       setTimeout(() => {
-        router.push('/auth');
+        router.replace('/auth');
       }, 1500);
       return;
     }
 
     if (token) {
       localStorage.setItem('accessToken', token);
+      localStorage.removeItem('activeWorkspaceId');
       setTimeout(() => {
-        router.push('/onboarding');
+        router.replace('/onboarding');
       }, 1000);
     } else {
-      router.push('/auth');
+      router.replace('/auth');
     }
   }, [token, error, router]);
 
