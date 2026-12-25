@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
 	AtSignIcon,
@@ -20,8 +21,16 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 export default function AuthPage() {
+	return (
+		<Suspense fallback={<main className="min-h-screen bg-zinc-50" />}>
+			<AuthForm />
+		</Suspense>
+	);
+}
+
+function AuthForm() {
 	const router = useRouter();
-	const [isLogin, setIsLogin] = useState(true);
+	const isLogin = useSearchParams().get('mode') !== 'signup';
 	
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
@@ -248,16 +257,15 @@ export default function AuthPage() {
 					</motion.form>
 
 					<motion.div variants={itemVariants} className="mt-6 text-center text-sm font-medium text-zinc-600 dark:text-zinc-400">
-						<button 
-							type="button" 
-							onClick={() => {
-								setIsLogin(!isLogin);
-								setToast(null);
-							}} 
+						<Link
+							href={isLogin ? '/auth?mode=signup' : '/auth'}
+							replace
+							scroll={false}
+							onClick={() => setToast(null)}
 							className="text-foreground hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors underline underline-offset-4 decoration-zinc-300 hover:decoration-zinc-900 dark:decoration-zinc-700 dark:hover:decoration-zinc-100"
 						>
 							{isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
-						</button>
+						</Link>
 					</motion.div>
 
 					<motion.p variants={itemVariants} className="text-zinc-500 dark:text-zinc-500 mx-auto max-w-xs text-center text-xs mt-8">

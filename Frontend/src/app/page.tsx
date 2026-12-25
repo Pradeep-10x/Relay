@@ -246,7 +246,7 @@ export default function LandingPage() {
               </p>
 
               <div className="anim-hero anim-delay-3 ln-hero-actions">
-                <Link href="/auth" className="ln-btn-neon">
+                <Link href="/auth?mode=signup" className="ln-btn-neon">
                   Get Started Free
                 </Link>
                 <a href="#features" className="ln-btn-protocol">
@@ -318,7 +318,7 @@ export default function LandingPage() {
 
               <div className="ln-final-cta-actions">
                 <Link
-                  href="/auth"
+                  href="/auth?mode=signup"
                   className="cta-arrow-btn relative flex items-center justify-center text-sm font-bold text-white bg-black rounded-full h-12 p-1 pl-6 pr-14 w-fit overflow-hidden cursor-pointer hover:bg-zinc-800 transition-colors duration-500"
                 >
                   <span className="btn-label relative z-10">Get Started</span>
