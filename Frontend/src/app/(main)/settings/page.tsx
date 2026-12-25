@@ -1,11 +1,13 @@
 'use client';
 
+import { useToast } from '@/components/providers';
+
 import React, { useState, useEffect } from 'react';
 import { Inter } from 'next/font/google';
 import { useUser } from '@/hooks/useUser';
 import { apiFetch } from '@/lib/api';
-import { Check, AlertCircle, Save, Upload } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Save, Upload } from 'lucide-react';
+import { motion } from 'framer-motion';
 
 const firaSans = Inter({
     weight: ['400', '500', '600', '700', '800'],
@@ -44,9 +46,7 @@ export default function SettingsPage() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-    // Messages
-    const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
-    const [securityMessage, setSecurityMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+    const notify = useToast();
 
     // Initialize forms
     useEffect(() => {
@@ -59,14 +59,14 @@ export default function SettingsPage() {
     const handleAvatarSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        setProfileMessage(null);
+        notify(null);
 
         if (!file.type.startsWith('image/')) {
-            setProfileMessage({ type: 'error', text: 'Please choose an image file.' });
+            notify({ type: 'error', text: 'Please choose an image file.' });
             return;
         }
         if (file.size > 5 * 1024 * 1024) {
-            setProfileMessage({ type: 'error', text: 'Image must be under 5MB.' });
+            notify({ type: 'error', text: 'Image must be under 5MB.' });
             return;
         }
 
@@ -93,10 +93,10 @@ export default function SettingsPage() {
             });
             if (!saveRes.ok) throw new Error('Could not save the new avatar.');
 
-            setProfileMessage({ type: 'success', text: 'Avatar updated.' });
+            notify({ type: 'success', text: 'Avatar updated.' });
             refresh();
         } catch (err: any) {
-            setProfileMessage({ type: 'error', text: err.message || 'Avatar upload failed.' });
+            notify({ type: 'error', text: err.message || 'Avatar upload failed.' });
         } finally {
             setIsUploadingAvatar(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -105,7 +105,7 @@ export default function SettingsPage() {
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault();
-        setProfileMessage(null);
+        notify(null);
         setIsUpdatingProfile(true);
 
         try {
@@ -116,14 +116,14 @@ export default function SettingsPage() {
             });
 
             if (res.ok) {
-                setProfileMessage({ type: 'success', text: 'Profile updated successfully.' });
+                notify({ type: 'success', text: 'Profile updated successfully.' });
                 refresh(); // Refresh globally
             } else {
                 const data = await res.json();
-                setProfileMessage({ type: 'error', text: data.message || 'Failed to update profile.' });
+                notify({ type: 'error', text: data.message || 'Failed to update profile.' });
             }
         } catch (error: any) {
-            setProfileMessage({ type: 'error', text: error.message || 'An error occurred.' });
+            notify({ type: 'error', text: error.message || 'An error occurred.' });
         } finally {
             setIsUpdatingProfile(false);
         }
@@ -131,10 +131,10 @@ export default function SettingsPage() {
 
     const handleUpdatePassword = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSecurityMessage(null);
+        notify(null);
 
         if (newPassword !== confirmPassword) {
-            setSecurityMessage({ type: 'error', text: 'New passwords do not match.' });
+            notify({ type: 'error', text: 'New passwords do not match.' });
             return;
         }
 
@@ -148,16 +148,16 @@ export default function SettingsPage() {
             });
 
             if (res.ok) {
-                setSecurityMessage({ type: 'success', text: 'Password saved successfully.' });
+                notify({ type: 'success', text: 'Password saved successfully.' });
                 setOldPassword('');
                 setNewPassword('');
                 setConfirmPassword('');
             } else {
                 const data = await res.json();
-                setSecurityMessage({ type: 'error', text: data.message || 'Failed to change password.' });
+                notify({ type: 'error', text: data.errors?.[0]?.message || data.message || 'Failed to change password.' });
             }
         } catch (error: any) {
-            setSecurityMessage({ type: 'error', text: error.message || 'An error occurred.' });
+            notify({ type: 'error', text: error.message || 'An error occurred.' });
         } finally {
             setIsUpdatingPassword(false);
         }
@@ -191,25 +191,6 @@ export default function SettingsPage() {
                         </div>
 
                         <form onSubmit={handleUpdateProfile} className="bg-white dark:bg-zinc-950 border border-zinc-200 shadow-card rounded-2xl p-8 sm:p-10 space-y-6">
-                            
-                            <AnimatePresence>
-                                {profileMessage && (
-                                    <motion.div 
-                                        initial={{ opacity: 0, height: 0, marginBottom: 0 }} 
-                                        animate={{ opacity: 1, height: 'auto', marginBottom: 24 }} 
-                                        exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                                        className="overflow-hidden"
-                                    >
-                                        <div className={`p-4 rounded-lg flex items-center gap-3 text-sm font-semibold tracking-wide border ${
-                                            profileMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/50'
-                                        }`}>
-                                            {profileMessage.type === 'success' ? <Check size={18} /> : <AlertCircle size={18} />}
-                                            {profileMessage.text}
-                                        </div>
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="space-y-2 relative group focus-within:z-10">
                                     <label className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300 ml-1">Name</label>
@@ -290,25 +271,6 @@ export default function SettingsPage() {
                         </div>
 
                         <form onSubmit={handleUpdatePassword} className="bg-white dark:bg-zinc-950 border border-zinc-200 shadow-card rounded-2xl p-8 sm:p-10 space-y-6">
-                            
-                            <AnimatePresence>
-                                {securityMessage && (
-                                    <motion.div 
-                                        initial={{ opacity: 0, height: 0, marginBottom: 0 }} 
-                                        animate={{ opacity: 1, height: 'auto', marginBottom: 24 }} 
-                                        exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                                        className="overflow-hidden"
-                                    >
-                                        <div className={`p-4 rounded-lg flex items-center gap-3 text-sm font-semibold tracking-wide border ${
-                                            securityMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900/50'
-                                        }`}>
-                                            {securityMessage.type === 'success' ? <Check size={18} /> : <AlertCircle size={18} />}
-                                            {securityMessage.text}
-                                        </div>
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-
                             <div className="space-y-6 max-w-sm">
                                 <div className="space-y-2 relative group focus-within:z-10">
                                     <label className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300 ml-1">Current Password</label>
@@ -324,13 +286,15 @@ export default function SettingsPage() {
 
                                 <div className="space-y-2 relative group focus-within:z-10">
                                     <label className="text-[13px] font-semibold text-zinc-700 dark:text-zinc-300 ml-1">New Password</label>
+                                    <p className="text-xs text-zinc-600">Use 8–128 characters with uppercase and lowercase letters, a number, and a symbol.</p>
                                     <input 
                                         type="password" 
                                         value={newPassword}
                                         onChange={(e) => setNewPassword(e.target.value)}
                                         className="w-full h-11 px-4 rounded-lg bg-zinc-50 border border-zinc-200 dark:bg-zinc-900/50 dark:border-zinc-800 text-[14px] text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-700 focus:border-zinc-400 dark:focus:border-zinc-700 transition-all shadow-sm"
                                         required
-                                        minLength={6}
+                                        minLength={8}
+                                        maxLength={128}
                                     />
                                 </div>
 
@@ -342,7 +306,8 @@ export default function SettingsPage() {
                                         onChange={(e) => setConfirmPassword(e.target.value)}
                                         className="w-full h-11 px-4 rounded-lg bg-zinc-50 border border-zinc-200 dark:bg-zinc-900/50 dark:border-zinc-800 text-[14px] text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-700 focus:border-zinc-400 dark:focus:border-zinc-700 transition-all shadow-sm"
                                         required
-                                        minLength={6}
+                                        minLength={8}
+                                        maxLength={128}
                                     />
                                 </div>
                             </div>
