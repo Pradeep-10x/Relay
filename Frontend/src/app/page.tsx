@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { ArrowUpRight, CalendarDays, Circle, CircleCheck, CircleDot, Github, Kanban, Link2 } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion, useInView } from 'framer-motion'
 import styles from './page.module.css'
 
 /* ─────────────────────────────────────────
@@ -189,6 +189,20 @@ function BoardPreview() {
         ))}
       </div>
     </figure>
+  )
+}
+
+function HandoffArtwork() {
+  const artwork = useRef<HTMLDivElement>(null)
+  const inView = useInView(artwork, { once: true, amount: 0.45 })
+
+  return (
+    <div ref={artwork} className={styles.signupArtwork} data-in-view={inView} aria-hidden="true">
+      <div className={styles.handoff}>
+        <span className={styles.graphite} />
+        <span className={styles.ceramic} />
+      </div>
+    </div>
   )
 }
 
@@ -377,7 +391,7 @@ export default function LandingPage() {
                 <span>No credit card required.</span>
               </div>
             </div>
-            <div className={styles.signupArtwork} aria-hidden="true" />
+            <HandoffArtwork />
           </div>
         </section>
 

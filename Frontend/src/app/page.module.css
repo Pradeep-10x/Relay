@@ -258,19 +258,71 @@
   place-items: center;
   background-image:
     linear-gradient(90deg, #18181b, transparent 42%),
+    radial-gradient(ellipse at 48% 45%, rgb(250 250 250 / 8%), transparent 66%),
     linear-gradient(rgb(250 250 250 / 9%) 1px, transparent 1px),
     linear-gradient(90deg, rgb(250 250 250 / 9%) 1px, transparent 1px);
-  background-size: auto, 32px 32px, 32px 32px;
+  background-size: auto, auto, 32px 32px, 32px 32px;
   background-position: center;
 }
 
-.signupArtwork::after {
-  content: '';
-  width: 54%;
-  max-width: 180px;
+.handoff {
+  position: relative;
+  width: 92%;
+  max-width: 320px;
   aspect-ratio: 1;
-  background: #e4e4e7;
-  mask: url('/logo.svg') center / contain no-repeat;
+  perspective: 720px;
+}
+
+.handoff::before {
+  content: '';
+  position: absolute;
+  inset: 85% 15% 2%;
+  background: radial-gradient(ellipse, rgb(0 0 0 / 55%), transparent 70%);
+}
+
+/* Both layers use the same image. The cut runs through its transparent gap. */
+.graphite,
+.ceramic {
+  position: absolute;
+  inset: 0;
+  background: url('/handoff-sculpture.webp') center / contain no-repeat;
+}
+
+.graphite {
+  clip-path: polygon(0 0, 100% 0, 100% 24.5%, 54% 36.5%, 50% 62%, 0 70%);
+  transform-origin: 35% 38%;
+  --handoff-start: translate3d(-14px, -13px, 0) rotateX(12deg) rotateY(-18deg);
+}
+
+.ceramic {
+  clip-path: polygon(0 70%, 50% 62%, 54% 36.5%, 100% 24.5%, 100% 100%, 0 100%);
+  transform-origin: 66% 66%;
+  --handoff-start: translate3d(19px, 14px, 0) rotateX(-7deg) rotateY(12deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signupArtwork[data-in-view='true'] .graphite,
+  .signupArtwork[data-in-view='true'] .ceramic {
+    animation: handoffSettle 1s cubic-bezier(0.2, 0.7, 0.25, 1) backwards;
+  }
+
+  .signupArtwork[data-in-view='true'] .ceramic {
+    animation-delay: 90ms;
+  }
+
+  .signupArtwork[data-in-view='true'] .handoff::before {
+    animation: handoffShadow 1.09s ease-out;
+  }
+}
+
+@keyframes handoffSettle {
+  from { transform: var(--handoff-start); }
+  to { transform: none; }
+}
+
+@keyframes handoffShadow {
+  from { transform: translateX(8px) scaleX(1.18); opacity: 0.45; }
+  to { transform: none; opacity: 1; }
 }
 
 @media (max-width: 700px) {
