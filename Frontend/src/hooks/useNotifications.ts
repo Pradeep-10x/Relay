@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useToast } from '@/components/providers';
 import { apiFetch } from '@/lib/api';
 
 export interface NotificationItem {
@@ -10,58 +11,52 @@ export interface NotificationItem {
         id: string;
         title: string;
     };
-    comment?: any;
+    comment?: { id: string; content: string } | null;
 }
 
 export function useNotifications() {
+    const notify = useToast();
     const [notifications, setNotifications] = useState<NotificationItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchNotifications = useCallback(async () => {
         try {
             const res = await apiFetch(`/api/v1/notifications`);
-            if (res.ok) {
-                const data = await res.json();
-                setNotifications(data || []);
-            }
-        } catch (err: any) {
-            console.error("Failed to fetch notifications", err);
+            if (!res.ok) throw new Error();
+            setNotifications(await res.json());
+        } catch {
+            notify({ type: 'error', text: 'Couldn’t load notifications. Please reload to try again.' });
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [notify]);
 
     useEffect(() => {
         fetchNotifications();
     }, [fetchNotifications]);
 
-    const markAsRead = async (id: string) => {
-        // Optimistic update
-        setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
-        try {
-            await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
-        } catch (err) {
-            console.error("Failed to mark as read", err);
-            // Revert changes on error (ideally)
-            fetchNotifications();
+    const markRead = async (ids: string[]) => {
+        if (!ids.length) return;
+        const pending = new Set(ids);
+        setNotifications(prev => prev.map(n => pending.has(n.id) ? { ...n, read: true } : n));
+
+        const failed = new Set<string>();
+        for (const id of ids) {
+            try {
+                const res = await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+                if (!res.ok) failed.add(id);
+            } catch {
+                failed.add(id);
+            }
+        }
+        if (failed.size) {
+            setNotifications(prev => prev.map(n => failed.has(n.id) ? { ...n, read: false } : n));
+            notify({ type: 'error', text: 'Some notifications couldn’t be marked as read. Please retry.' });
         }
     };
 
-    const markAllAsRead = async () => {
-        const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
-        if (unreadIds.length === 0) return;
-        
-        setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-        
-        // Mark all conceptually
-        for (const id of unreadIds) {
-            try {
-                await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
-            } catch (err) {
-                console.error("Failed to run bulk read", err);
-            }
-        }
-    };
+    const markAsRead = (id: string) => markRead([id]);
+    const markAllAsRead = () => markRead(notifications.filter(n => !n.read).map(n => n.id));
 
     return { notifications, isLoading, markAsRead, markAllAsRead, refresh: fetchNotifications };
 }
