@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>Relay</title>
+  <style>
+    path { fill: #111113; }
+    @media (prefers-color-scheme: dark) { path { fill: #fafafa; } }
+  </style>
+  <path d="M1 1h9v3H5v4l1-.25v2L1 11Z"/>
+  <path d="M15 4v11H5v-3h6V8l-1 .25V5.5Z"/>
+</svg>

@@ -13,9 +13,6 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: 'Relay — Project Management',
   description: 'Project management for engineering teams. Track issues, link blockers, and move work through your team’s workflow.',
-  icons: {
-    icon: '/logo.svg',
-  },
 }
 
 export default function RootLayout({
