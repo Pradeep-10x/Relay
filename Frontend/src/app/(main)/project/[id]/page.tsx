@@ -61,11 +61,11 @@ export default function ProjectMasterPage() {
     if (!projectId) return null;
 
     return (
-        <div className={`h-[calc(100vh-4rem)] flex flex-col bg-zinc-50 md:px-0 pt-0 ${firaSans.className}`}>
+        <div className={`h-[calc(100dvh-4rem)] flex flex-col bg-zinc-50 md:px-0 pt-0 ${firaSans.className}`}>
 
             {/* Unified Header */}
-            <header className="shrink-0 px-8 pt-6 pb-3 border-b border-zinc-200 bg-zinc-50 z-10 sticky top-0">
-                <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+            <header className="shrink-0 px-4 sm:px-8 pt-4 pb-3 border-b border-zinc-200 bg-zinc-50 z-10 sticky top-0">
+                <div className="max-w-[1600px] mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-3">
                     {/* Top Row: Title */}
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center text-[15px] font-semibold shrink-0">
@@ -83,15 +83,16 @@ export default function ProjectMasterPage() {
 
                     {/* Bottom Row: Segmented Control + actions */}
                     <div className="flex items-center gap-2">
-                    <div className="flex bg-zinc-100 p-1 rounded-lg border border-zinc-200">
+                    <div className="min-w-0 overflow-x-auto flex bg-zinc-100 p-1 rounded-lg border border-zinc-200">
                         {tabs.map(tab => {
                             const Icon = tab.icon;
                             const isActive = activeTab === tab.id;
                             return (
                                 <button
                                     key={tab.id}
+                                    aria-pressed={isActive}
                                     onClick={() => setActiveTab(tab.id as TabType)}
-                                    className={`relative flex items-center gap-2 px-3.5 py-1.5 text-[12.5px] font-medium transition-colors rounded-md ${
+                                    className={`shrink-0 relative flex items-center gap-2 px-3.5 py-1.5 text-[12.5px] font-medium transition-colors rounded-md ${
                                         isActive ? 'text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'
                                     }`}
                                 >
@@ -164,7 +165,7 @@ export default function ProjectMasterPage() {
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 1.01, y: -4 }}
                         transition={{ duration: 0.2 }}
-                        className="h-full w-full max-w-[1600px] mx-auto pt-2 flex flex-col min-w-0 min-h-0"
+                        className={`h-full w-full max-w-[1600px] mx-auto pt-2 flex flex-col min-w-0 min-h-0 ${activeTab === "members" || activeTab === "analytics" ? "overflow-y-auto" : ""}`}
                     >
                         {activeTab === 'board' && <KanbanBoardView projectId={projectId} />}
                         {activeTab === 'whiteboard' && <WhiteboardView projectId={projectId} />}

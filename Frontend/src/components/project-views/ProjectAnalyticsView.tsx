@@ -12,7 +12,7 @@ export function ProjectAnalyticsView({ projectId }: { projectId: string }) {
                     <div className="w-32 h-6 bg-zinc-200 dark:bg-zinc-900 rounded-md mb-2" />
                     <div className="w-64 h-4 bg-zinc-100 dark:bg-zinc-900/50 rounded-md" />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                     {[1, 2, 3, 4].map(i => (
                         <div key={i} className="p-5 rounded-lg border border-transparent dark:border-zinc-800/40 bg-white dark:bg-zinc-950 h-[130px] flex flex-col justify-between">
                             <div className="w-24 h-4 bg-zinc-200 dark:bg-zinc-900 rounded-md" />
@@ -46,11 +46,11 @@ export function ProjectAnalyticsView({ projectId }: { projectId: string }) {
     return (
         <div className="px-6 py-6 w-full max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <div>
-                <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white mb-1">Telemetry</h2>
-                <p className="text-[13px] text-zinc-600 dark:text-zinc-500">High-level metrics and issue progression states.</p>
+                <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white mb-1">Project analytics</h2>
+                <p className="text-[13px] text-zinc-600 dark:text-zinc-500">Issue counts, completion, and team workload.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {/* Metric 1 */}
                 <div className="p-5 rounded-lg border border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 shadow-sm flex flex-col justify-between h-[130px]">
                     <div className="flex items-center gap-2 text-zinc-500">

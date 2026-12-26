@@ -86,9 +86,9 @@ export function ProjectMembersView({ projectId }: { projectId: string }) {
 
     return (
         <div className="px-6 py-6 w-full max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white">Member Directory</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white">Project members</h2>
                     <p className="text-[13px] text-zinc-500 mt-1">Manage who has access to this project's boards and issues.</p>
                 </div>
                 <button 
@@ -116,7 +116,7 @@ export function ProjectMembersView({ projectId }: { projectId: string }) {
                             onClick={e => e.stopPropagation()}
                             className="w-full max-w-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-2xl p-6 relative"
                         >
-                            <button onClick={() => setIsAdding(false)} className="absolute top-4 right-4 text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
+                            <button aria-label="Close add member dialog" onClick={() => setIsAdding(false)} className="absolute top-4 right-4 text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
                                 <X size={18} />
                             </button>
                             <h3 className="text-lg font-bold text-zinc-900 dark:text-white mb-1">Add to Project</h3>

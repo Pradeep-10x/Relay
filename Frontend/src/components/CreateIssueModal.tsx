@@ -75,12 +75,12 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                     exit={{ scale: 0.95, y: -20, opacity: 0 }}
                     transition={{ type: "spring", duration: 0.5, bounce: 0 }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-lg bg-white border border-zinc-200 rounded-2xl shadow-pop overflow-hidden flex flex-col"
+                    className="w-full max-w-lg bg-white border border-zinc-200 rounded-lg shadow-pop max-h-[calc(100dvh-2rem)] overflow-y-auto flex flex-col"
                 >
                     <header className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
                         <h2 className="text-[16px] font-semibold tracking-tight text-zinc-900">Create new issue</h2>
                         <button 
-                            onClick={onClose}
+                            aria-label="Close issue form" onClick={onClose}
                             className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
                         >
                             <X size={18} />
@@ -147,7 +147,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                         <div className="pt-2 flex justify-end gap-3">
                             <button
                                 type="button"
-                                onClick={onClose}
+                                aria-label="Close issue form" onClick={onClose}
                                 className="h-10 px-5 rounded-lg border border-zinc-200 text-zinc-600 text-[13px] font-medium hover:bg-zinc-100 transition-colors"
                             >
                                 Cancel

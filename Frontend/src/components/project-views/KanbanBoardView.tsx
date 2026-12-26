@@ -178,7 +178,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
         <div className={`flex flex-col flex-1 min-w-0 min-h-0 w-full overflow-hidden ${inter.className}`}>
 
             {/* ── Toolbar ── */}
-            <div className="shrink-0 px-6 py-3 flex items-center gap-2.5">
+            <div className="shrink-0 px-3 sm:px-6 py-3 flex flex-wrap items-center gap-2">
                 <button
                     onClick={() => setIsCreateModalOpen(true)}
                     className="flex items-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[13px] font-medium rounded-lg px-3.5 py-2 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-sm active:scale-[0.98]"
@@ -188,6 +188,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                 </button>
 
                 <button
+                    aria-expanded={showFilters}
                     onClick={() => setShowFilters(v => !v)}
                     className={`flex items-center gap-2 text-[13px] font-medium rounded-lg px-3.5 py-2 border transition-colors ${
                         showFilters || activeFilterCount > 0

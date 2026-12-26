@@ -214,7 +214,7 @@ export function IssueSlideOver({ issueId, onClose, availableStates = [] }: Issue
             <motion.div
                 initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
                 transition={{ type: "spring", stiffness: 320, damping: 34 }}
-                className="fixed top-0 right-0 h-screen w-full md:w-[820px] bg-white border-l border-zinc-200 shadow-pop z-[110] flex flex-col font-sans"
+                className="fixed top-0 right-0 h-dvh w-full max-w-[820px] bg-white border-l border-zinc-200 shadow-pop z-[110] flex flex-col font-sans"
             >
                 {isLoading ? (
                     <div className="flex items-center justify-center flex-1">
