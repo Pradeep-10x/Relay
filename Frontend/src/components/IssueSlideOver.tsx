@@ -1,3 +1,4 @@
+import { useToast } from '@/components/providers';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, UserPlus, Activity, ChevronDown, Plus, Trash2, Pencil, Check, Search, Link2 } from 'lucide-react';
@@ -9,6 +10,7 @@ import { useUser } from '@/hooks/useUser';
 interface IssueSlideOverProps {
     issueId: string;
     onClose: () => void;
+    onIssueChanged?: () => void;
     availableStates?: { id: string; name: string }[];
 }
 
@@ -19,7 +21,22 @@ const STATE_DOT: Record<string, string> = {
 };
 const dotFor = (name?: string) => STATE_DOT[(name || '').toUpperCase().replace(/[\s-]+/g, '_')] || 'bg-zinc-400';
 
-export function IssueSlideOver({ issueId, onClose, availableStates = [] }: IssueSlideOverProps) {
+export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStates = [] }: IssueSlideOverProps) {
+    const notify = useToast();
+    const reportError = useCallback((error: unknown) => {
+        notify({ type: 'error', text: error instanceof Error ? error.message : 'Couldn’t save this change.' });
+    }, [notify]);
+
+    const request = useCallback(async (path: string, options?: RequestInit) => {
+        const response = await apiFetch(path, options);
+        if (!response.ok) {
+            const data = await response.json().catch(() => null);
+            throw new Error(data?.errors?.[0]?.message || data?.message || 'Couldn’t save this change.');
+        }
+        if (options?.method && options.method !== 'GET') onIssueChanged?.();
+        return response;
+    }, [onIssueChanged]);
+
     const [issue, setIssue] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'comments' | 'activity'>('comments');
@@ -46,18 +63,16 @@ export function IssueSlideOver({ issueId, onClose, availableStates = [] }: Issue
 
     const fetchIssue = useCallback(async () => {
         try {
-            const res = await apiFetch(`/api/v1/issues/${issueId}`);
-            if (res.ok) {
-                const data = await res.json();
-                setIssue(data);
-                setEditDescription(data.description || '');
-            }
+            const res = await request(`/api/v1/issues/${issueId}`);
+            const data = await res.json();
+            setIssue(data);
+            setEditDescription(data.description || '');
         } catch (err) {
-            console.error("Failed to fetch issue data", err);
+            reportError(err);
         } finally {
             setIsLoading(false);
         }
-    }, [issueId]);
+    }, [issueId, request, reportError]);
 
     useEffect(() => { fetchIssue(); }, [fetchIssue]);
 
@@ -65,52 +80,54 @@ export function IssueSlideOver({ issueId, onClose, availableStates = [] }: Issue
         if (!commentText.trim()) return;
         setIsSubmittingComment(true);
         try {
-            const res = await apiFetch(`/api/v1/issues/${issueId}/comment`, {
+            await request(`/api/v1/issues/${issueId}/comment`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ content: commentText.trim() })
             });
-            if (res.ok) { setCommentText(''); fetchIssue(); }
-        } catch (err) { console.error(err); }
+            setCommentText('');
+            fetchIssue();
+        } catch (err) { reportError(err); }
         finally { setIsSubmittingComment(false); }
     };
 
     const handleSaveEditComment = async (commentId: string) => {
         if (!editingCommentText.trim()) return;
         try {
-            const res = await apiFetch(`/api/v1/comments/${commentId}`, {
+            await request(`/api/v1/comments/${commentId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ content: editingCommentText.trim() })
             });
-            if (res.ok) { setEditingCommentId(null); setEditingCommentText(''); fetchIssue(); }
-        } catch (err) { console.error(err); }
+            setEditingCommentId(null); setEditingCommentText('');
+            fetchIssue();
+        } catch (err) { reportError(err); }
     };
 
     const handleDeleteComment = async (commentId: string) => {
         try {
-            const res = await apiFetch(`/api/v1/comments/${commentId}`, { method: 'DELETE' });
-            if (res.ok) fetchIssue();
-        } catch (err) { console.error(err); }
+            await request(`/api/v1/comments/${commentId}`, { method: 'DELETE' });
+            fetchIssue();
+        } catch (err) { reportError(err); }
     };
 
     const handleSaveDescription = async () => {
         try {
-            await apiFetch(`/api/v1/issues/${issueId}`, {
+            await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ description: editDescription })
             });
             setIssue((prev: any) => ({ ...prev, description: editDescription }));
             setIsEditingDesc(false);
-        } catch (err) { console.error(err); }
+        } catch (err) { reportError(err); }
     };
 
     const handleUpdateAssignee = async (e: React.ChangeEvent<HTMLSelectElement>) => {
         const val = e.target.value;
         const targetAssigneeId = val === 'unassigned' ? null : val;
         try {
-            await apiFetch(`/api/v1/issues/${issueId}`, {
+            await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ assigneeId: targetAssigneeId })
@@ -121,32 +138,32 @@ export function IssueSlideOver({ issueId, onClose, availableStates = [] }: Issue
                 const member = members.find((m: any) => m.userId === targetAssigneeId);
                 if (member) setIssue((prev: any) => ({ ...prev, assignee: member.user, assigneeId: targetAssigneeId }));
             }
-        } catch (err) { console.error(err); }
+        } catch (err) { reportError(err); }
     };
 
     const updatePriority = async (newPriority: string) => {
-        setIssue((prev: any) => ({ ...prev, priority: newPriority }));
         try {
-            await apiFetch(`/api/v1/issues/${issueId}`, {
+            await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ priority: newPriority })
             });
-        } catch (err) { console.error(err); }
+            setIssue((prev: any) => ({ ...prev, priority: newPriority }));
+        } catch (err) { reportError(err); }
     };
 
     const updateState = async (e: React.ChangeEvent<HTMLSelectElement>) => {
         const targetStateId = e.target.value;
         const stateObj = availableStates.find(s => s.id === targetStateId);
         if (stateObj) {
-            setIssue((prev: any) => ({ ...prev, state: stateObj, stateId: targetStateId }));
             try {
-                await apiFetch(`/api/v1/issues/${issueId}/state`, {
+                await request(`/api/v1/issues/${issueId}/state`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ targetStateId })
                 });
-            } catch (err) { console.error(err); }
+                setIssue((prev: any) => ({ ...prev, state: stateObj, stateId: targetStateId }));
+            } catch (err) { reportError(err); }
         }
     };
 
@@ -156,34 +173,31 @@ export function IssueSlideOver({ issueId, onClose, availableStates = [] }: Issue
         if (projectIssues.length === 0 && issue?.projectId) {
             setDepLoading(true);
             try {
-                const res = await apiFetch(`/api/v1/projects/${issue.projectId}/kanban`);
-                if (res.ok) {
-                    const data = await res.json();
-                    const flat: any[] = [];
-                    Object.values(data.board || {}).forEach((arr: any) => arr.forEach((i: any) => flat.push(i)));
-                    setProjectIssues(flat);
-                }
-            } catch (err) { console.error(err); }
+                const res = await request(`/api/v1/projects/${issue.projectId}/kanban`);
+                const data = await res.json();
+                setProjectIssues(Object.values(data.board || {}).flat());
+            } catch (err) { reportError(err); }
             finally { setDepLoading(false); }
         }
     };
 
     const handleAddDependency = async (blockerId: string) => {
         try {
-            const res = await apiFetch(`/api/v1/issues/${issueId}/dependencies`, {
+            await request(`/api/v1/issues/${issueId}/dependencies`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ blockerId })
             });
-            if (res.ok) { setShowDepPicker(false); setDepQuery(''); fetchIssue(); }
-        } catch (err) { console.error(err); }
+            setShowDepPicker(false); setDepQuery('');
+            fetchIssue();
+        } catch (err) { reportError(err); }
     };
 
     const handleRemoveDependency = async (blockerId: string) => {
         try {
-            const res = await apiFetch(`/api/v1/issues/${issueId}/dependencies/${blockerId}`, { method: 'DELETE' });
-            if (res.ok) fetchIssue();
-        } catch (err) { console.error(err); }
+            await request(`/api/v1/issues/${issueId}/dependencies/${blockerId}`, { method: 'DELETE' });
+            fetchIssue();
+        } catch (err) { reportError(err); }
     };
 
     const priorityDot: Record<string, string> = { HIGH: 'bg-rose-500', MEDIUM: 'bg-amber-500', LOW: 'bg-emerald-500' };

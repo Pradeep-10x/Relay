@@ -1,3 +1,4 @@
+import { useToast } from '@/components/providers';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Save, AlertCircle } from 'lucide-react';
@@ -18,6 +19,7 @@ interface CreateIssueModalProps {
 }
 
 export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: CreateIssueModalProps) {
+    const notify = useToast();
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [priority, setPriority] = useState<'LOW'|'MEDIUM'|'HIGH'>('MEDIUM');
@@ -42,6 +44,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
             });
 
             if (res.ok) {
+                notify({ type: 'success', text: 'Issue created.' });
                 setTitle('');
                 setDescription('');
                 setPriority('MEDIUM');

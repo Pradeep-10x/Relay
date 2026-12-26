@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useToast } from '@/components/providers';
 import { apiFetch } from '@/lib/api';
 
 export interface WorkflowState {
@@ -26,12 +27,14 @@ export interface KanbanData {
 }
 
 export function useKanban(projectId: string | null) {
+    const notify = useToast();
     const [data, setData] = useState<KanbanData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const fetchBoard = useCallback(async () => {
         if (!projectId) return;
+        setError(null);
         setData(null);
         setIsLoading(true);
         try {
@@ -62,15 +65,15 @@ export function useKanban(projectId: string | null) {
             if (!prev) return prev;
             
             const sourceColumn = [...prev.board[sourceStateName]];
-            const destColumn = [...prev.board[newStateName]];
+            const destColumn = sourceStateName === newStateName ? sourceColumn : [...prev.board[newStateName]];
             
             const issueIndex = sourceColumn.findIndex(i => i.id === issueId);
             if (issueIndex === -1) return prev;
             
             const [movedIssue] = sourceColumn.splice(issueIndex, 1);
-            movedIssue.stateId = newStateId;
+            const moved = { ...movedIssue, stateId: newStateId, state: { id: newStateId, name: newStateName } };
             
-            destColumn.splice(destinationIndex, 0, movedIssue);
+            destColumn.splice(destinationIndex, 0, moved);
             
             return {
                 ...prev,
@@ -82,6 +85,8 @@ export function useKanban(projectId: string | null) {
             };
         });
 
+        if (sourceStateName === newStateName) return;
+
         // Backend Update
         try {
             const res = await apiFetch(`/api/v1/issues/${issueId}/state`, {
@@ -91,12 +96,13 @@ export function useKanban(projectId: string | null) {
             });
 
             if (!res.ok) {
-                throw new Error("API Update Failed");
+                const result = await res.json().catch(() => null);
+                notify({ type: 'error', text: result?.message || 'Couldn’t move this issue.' });
+                await fetchBoard();
             }
-        } catch (err) {
-            console.error("Failed to move issue", err);
-            // Revert logic could go here by calling fetchBoard again
-            fetchBoard();
+        } catch {
+            notify({ type: 'error', text: 'Couldn’t move this issue. Check your connection and try again.' });
+            await fetchBoard();
         }
     };
 

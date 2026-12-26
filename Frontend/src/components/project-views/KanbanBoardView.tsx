@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { Inter } from 'next/font/google';
 import {
@@ -45,6 +45,8 @@ type Ordering = 'MANUAL' | 'PRIORITY' | 'DUE';
 
 export function KanbanBoardView({ projectId }: { projectId: string }) {
 
+    const issueChanged = useRef(false);
+    const markChanged = useCallback(() => { issueChanged.current = true; }, []);
     const { data, isLoading, error, moveIssue, refresh } = useKanban(projectId);
 
     const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -342,7 +344,14 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
             {selectedIssueId && (
                 <IssueSlideOver
                     issueId={selectedIssueId}
-                    onClose={() => setSelectedIssueId(null)}
+                    onIssueChanged={markChanged}
+                    onClose={() => {
+                        setSelectedIssueId(null);
+                        if (issueChanged.current) {
+                            issueChanged.current = false;
+                            refresh();
+                        }
+                    }}
                     availableStates={data?.states}
                 />
             )}
