@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { ArrowUpRight, Github } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Circle, CircleCheck, CircleDot, Github, Kanban, Link2 } from 'lucide-react'
 import { motion } from 'framer-motion'
+import styles from './page.module.css'
 
 /* ─────────────────────────────────────────
    Types
@@ -116,18 +117,94 @@ function HeroBadge({ children }: { children: React.ReactNode }) {
 /* ═══════════════════════════════════════════
    LANDING PAGE
 ═══════════════════════════════════════════ */
+const columns = [
+  {
+    title: 'To do',
+    icon: Circle,
+    issues: [
+      { key: 'API-24', title: 'Write migration notes', assignee: 'MK' },
+      { key: 'API-25', title: 'Update the API quickstart', assignee: 'JL' },
+    ],
+  },
+  {
+    title: 'In progress',
+    icon: CircleDot,
+    issues: [
+      { key: 'API-19', title: 'Enable webhooks in staging', assignee: 'SR', blockedBy: 'API-17' },
+      { key: 'API-17', title: 'Rotate the signing key', assignee: 'JL' },
+    ],
+  },
+  {
+    title: 'Done',
+    icon: CircleCheck,
+    issues: [
+      { key: 'API-12', title: 'Add retry handling', assignee: 'MK' },
+      { key: 'API-14', title: 'Verify delivery logs', assignee: 'SR' },
+    ],
+  },
+]
+
+function BoardPreview() {
+  return (
+    <figure id="board-preview" className={styles.board} aria-labelledby="board-title" tabIndex={-1}>
+      <figcaption className={styles.boardHeader}>
+        <div className={styles.project}>
+          <span className={styles.projectIcon}><Kanban size={20} aria-hidden="true" /></span>
+          <div>
+            <p id="board-title">API platform</p>
+            <span>Sample project · Kanban board</span>
+          </div>
+        </div>
+        <div className={styles.boardSummary}>
+          <CalendarDays size={15} aria-hidden="true" />
+          <span>2 of 6 issues done</span>
+        </div>
+      </figcaption>
+
+      <div className={styles.columns}>
+        {columns.map(({ title, icon: Icon, issues }) => (
+          <div className={styles.column} key={title}>
+            <h2 className={styles.columnHeading}>
+              <Icon size={15} aria-hidden="true" />
+              {title}
+              <span>{issues.length}</span>
+            </h2>
+            <ul className={styles.issues}>
+              {issues.map(({ key, title, assignee, blockedBy }) => (
+                <li className={blockedBy ? styles.blockedIssue : styles.issue} key={key}>
+                  <div className={styles.issueMetadata}>
+                    <span>{key}</span>
+                    <span className={styles.avatar} aria-label={`Assignee ${assignee}`}>{assignee}</span>
+                  </div>
+                  <p>{title}</p>
+                  {blockedBy && (
+                    <span className={styles.dependency}>
+                      <Link2 size={14} aria-hidden="true" /> Blocked by {blockedBy}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </figure>
+  )
+}
+
 export default function LandingPage() {
   /* Sticky nav transparency */
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20)
+    onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   return (
-    <div className="ln-page relative">
+    <div className={`ln-page relative ${styles.landing}`}>
       <style>{`
         /* ── Entry animations ── */
         @keyframes navDrop {
@@ -164,22 +241,6 @@ export default function LandingPage() {
           transform: translateY(-4px);
           box-shadow: 0 16px 40px rgba(0,0,0,0.1);
         }
-
-        /* ── CTA arrow button ── */
-        .cta-arrow-btn .arrow-circle {
-          transition: right 0.5s ease, transform 0.5s ease;
-        }
-        .cta-arrow-btn:hover .arrow-circle {
-          right: calc(100% - 44px);
-          transform: rotate(45deg);
-        }
-        .cta-arrow-btn .btn-label {
-          transition: padding 0.5s ease;
-        }
-        .cta-arrow-btn:hover .btn-label {
-          padding-left: 3.5rem;
-          padding-right: 1.5rem;
-        }
       `}</style>
 
       {/* Background grid */}
@@ -203,7 +264,7 @@ export default function LandingPage() {
           </Link>
 
           {/* Nav actions */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <a
               href="https://github.com/pradeep-10x/Relay"
               target="_blank"
@@ -212,7 +273,7 @@ export default function LandingPage() {
               aria-label="View source on GitHub"
             >
               <Github size={16} aria-hidden="true" />
-              Star on GitHub
+              <span className="hidden min-[421px]:inline">Star on GitHub</span>
             </a>
 
             <Link href="/auth" className="ln-btn-primary ln-btn--sm border border-black/10">
@@ -223,7 +284,7 @@ export default function LandingPage() {
       </header>
 
       {/* ─────────── MAIN ─────────── */}
-      <main className="pt-28">
+      <main className={styles.landingContent}>
 
         {/* ── HERO ── */}
         <section className="ln-hero" aria-labelledby="hero-heading">
@@ -259,22 +320,13 @@ export default function LandingPage() {
         </section>
 
         {/* ── FEATURES ── */}
-        <Reveal>
-          <section
-            id="features"
-            className="ln-section ln-section--xl"
-            aria-labelledby="features-heading"
-          >
-            <div className="ln-features-header">
-              <div className="max-w-2xl">
-                <h2 id="features-heading" className="ln-heading-xl">
-                  Built for How Real Teams Work.
-                </h2>
-                <p className="ln-text-muted text-xl leading-relaxed">
-                  Every feature your team needs to stay aligned, move fast, and never
-                  lose track of what matters.
-                </p>
-              </div>
+        <section id="features" className={styles.section} aria-labelledby="features-heading">
+          <Reveal>
+            <div className={styles.intro}>
+              <h2 id="features-heading" className="ln-heading-xl">
+                Built for How Real Teams Work.
+              </h2>
+              <p>Keep projects in their own workspaces, connect related issues, and sketch out the next release together.</p>
             </div>
 
             <div className="ln-feature-wrap">
@@ -297,49 +349,43 @@ export default function LandingPage() {
                 ))}
               </div>
             </div>
-          </section>
-        </Reveal>
+          </Reveal>
+        </section>
 
-        {/* ── FINAL CTA ── */}
-        <Reveal>
-          <section className="ln-section" aria-labelledby="cta-heading">
-            <div className="ln-final-cta relative flex flex-col items-center z-10 overflow-hidden mx-auto w-full">
-              {/* Decorative Glow */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] h-full bg-[radial-gradient(ellipse_at_top,rgba(15, 48, 63, 0.06)_0%,transparent_60%)] pointer-events-none" />
+        <section className={styles.section} aria-labelledby="walkthrough-title">
+          <div className={styles.intro}>
+            <h2 className="ln-heading-xl" id="walkthrough-title">Follow an issue through Relay.</h2>
+            <p>In this sample project, the team is rolling out webhooks. Two issues on the board tell you what’s holding up the release.</p>
+          </div>
+          <BoardPreview />
+          <div className={styles.notes}>
+            <article><h3>Find the next task</h3><p>The team has migration notes and a quickstart in To do. Each issue has a key and an owner so teammates know where to pick it up.</p></article>
+            <article><h3>Trace the blocker</h3><p>API-19 is waiting on API-17. The dependency explains why webhooks can’t go live in staging until the signing key rotates.</p></article>
+            <article><h3>Hand off the work</h3><p>Once the key rotates, the webhook owner can finish the staging rollout and move the issue to Done alongside retry handling and delivery logs.</p></article>
+          </div>
+        </section>
 
-              <h2 className="font-headline text-4xl md:text-6xl font-black mb-6 tracking-tighter leading-[1.05] text-zinc-900 relative z-10">
-                Everything your team needs.<br />
-                <span className="text-zinc-700">Live in 60 seconds.</span>
-              </h2>
-
-              <p className="text-zinc-500 text-xl font-medium mb-12 max-w-xl text-center relative z-10">
-                No credit card required. No setup headaches. Just sign up and start shipping.
-              </p>
-
-              <div className="ln-final-cta-actions">
-                <Link
-                  href="/auth?mode=signup"
-                  className="cta-arrow-btn relative flex items-center justify-center text-sm font-bold text-white bg-black rounded-full h-12 p-1 pl-6 pr-14 w-fit overflow-hidden cursor-pointer hover:bg-zinc-800 transition-colors duration-500"
-                >
-                  <span className="btn-label relative z-10">Get Started</span>
-                  <div
-                    className="arrow-circle absolute right-1 w-10 h-10 bg-white text-black rounded-full flex items-center justify-center shadow-sm"
-                    aria-hidden="true"
-                  >
-                    <ArrowUpRight size={16} strokeWidth={2.5} />
-                  </div>
+        <section className={styles.section} aria-labelledby="cta-heading">
+          <div className={styles.signupPanel}>
+            <div className={styles.signupCopy}>
+              <h2 id="cta-heading">Put your next project in motion.</h2>
+              <p>Create a workspace, add your first issues, and give your team a board they can work from together.</p>
+              <div className={styles.signupActions}>
+                <Link href="/auth?mode=signup" className={styles.signupButton}>
+                  Get started free <ArrowUpRight size={17} aria-hidden="true" />
                 </Link>
+                <span>No credit card required.</span>
               </div>
-
             </div>
-          </section>
-        </Reveal>
+            <div className={styles.signupArtwork} aria-hidden="true" />
+          </div>
+        </section>
 
       </main>
 
       {/* ─────────── FOOTER ─────────── */}
       <footer className="ln-footer">
-        <div className="ln-footer-inner">
+        <div className={`ln-footer-inner ${styles.footerContent}`}>
           <div className="ln-footer-brand">
             <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-900 font-bold leading-relaxed max-w-sm">
               © {new Date().getFullYear()} Relay. All rights reserved.
