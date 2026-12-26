@@ -1,19 +1,14 @@
 'use client';
 
 import React, { Suspense, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
-	AtSignIcon,
 	ChevronLeftIcon,
-	GithubIcon,
-	Grid2x2PlusIcon,
-	UserIcon,
-	LockIcon,
-	MailIcon,
 	AlertCircle,
 	CheckCircle2,
 } from 'lucide-react';
@@ -100,8 +95,8 @@ function AuthForm() {
 			setTimeout(() => {
 				router.push('/onboarding');
 			}, 1500);
-		} catch (err: any) {
-			showToast(err.message, 'error');
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : 'Authentication failed', 'error');
 		} finally {
 			setIsLoading(false);
 		}
@@ -112,55 +107,44 @@ function AuthForm() {
 		window.location.href = `${baseUrl}/api/v1/auth/google`;
 	};
 
-	const containerVariants = {
-		hidden: { opacity: 0, scale: 0.95, rotate: -2 },
+	const containerVariants: Variants = {
+		hidden: { opacity: 0, scale: 0.95, rotate: 0 },
 		show: {
 			opacity: 1,
 			scale: 1,
 			rotate: 0,
 			transition: { staggerChildren: 0.1, type: "spring", stiffness: 260, damping: 20 }
 		}
-	} as any;
+	};
 	
-	const itemVariants = {
-		hidden: { opacity: 0, y: 15, rotate: -2 },
+	const itemVariants: Variants = {
+		hidden: { opacity: 0, y: 15, rotate: 0 },
 		show: { opacity: 1, y: 0, rotate: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
-	} as any;
+	};
 
 	return (
-		<main className="relative md:h-screen md:overflow-hidden lg:grid lg:grid-cols-2 bg-zinc-50 dark:bg-black">
-			<div className="bg-muted/60 relative hidden h-full flex-col border-r p-10 lg:flex">
-				<div className="from-background absolute inset-0 z-10 bg-gradient-to-t to-transparent" />
-				<div className="z-10 flex items-center gap-2">
-					<img src="logo.svg" alt="Relay" width={40} height={40} />
-					{/* <p className="text-xl font-semibold " >Relay</p> */}
-				</div>
-				<div className="absolute inset-0">
-					<FloatingPaths position={1} />
-					<FloatingPaths position={-1} />
-				</div>
-			</div>
-			<div className="relative flex min-h-screen flex-col justify-center p-4 bg-zinc-50">
-				<Button variant="ghost" className="absolute top-7 left-5" asChild>
-					<a href="/">
+		<main className="relay-entry relative min-h-screen">
+            <div className="relative flex min-h-screen flex-col justify-center px-4 pb-10 pt-20">
+                <Button variant="ghost" className="absolute top-7 left-5" asChild>
+					<Link href="/">
 						<ChevronLeftIcon className='size-4 me-2' />
 						Home
-					</a>
+					</Link>
 				</Button>
 				<motion.div 
 					key={isLogin ? 'login' : 'register'}
 					initial="hidden"
 					animate="show"
 					variants={containerVariants}
-					className="mx-auto w-full max-w-md space-y-6 bg-white p-8 sm:p-10 rounded-2xl shadow-pop border border-zinc-200 relative z-10"
+					className="mx-auto w-full max-w-md space-y-6 bg-white p-8 sm:p-10 relay-sheet border border-zinc-200 relative z-10"
 				>
 					<motion.div variants={itemVariants} className="flex flex-col space-y-2">
-						<img src="logo.svg" alt="Relay" width={48} height={48} className="mb-2" />
+						<Image src="/logo.svg" alt="Relay" width={40} height={40} className="mb-2 h-10 w-10 object-contain" loading="eager" unoptimized />
 						<h1 className="text-3xl font-extrabold tracking-tight lg:text-4xl text-foreground">
-							{isLogin ? "Welcome back" : "Join Relay today"}
+							{isLogin ? "Welcome back" : "Create your account"}
 						</h1>
 						<p className="text-muted-foreground text-sm font-medium">
-							{isLogin ? "Sign in to continue to your dashboard." : "Create an account to unlock all features."}
+							{isLogin ? "Sign in to continue to your dashboard." : "Use your email or continue with Google."}
 						</p>
 					</motion.div>
 
@@ -189,7 +173,7 @@ function AuthForm() {
 							<div className="space-y-4">
 								<div className="relative group">
 									<Input
-										placeholder="Name"
+										aria-label="Name" autoComplete="name" placeholder="Name"
 										className="h-11 px-4 rounded-lg bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 outline-none focus:outline-none ring-0 focus:ring-0 focus:border-zinc-300 dark:focus:border-zinc-700 transition-colors shadow-sm"
 										type="text"
 										value={name}
@@ -199,7 +183,7 @@ function AuthForm() {
 								</div>
 								<div className="relative group">
 									<Input
-										placeholder="Username"
+										aria-label="Username" autoComplete="username" placeholder="Username"
 										className="h-11 px-4 rounded-lg bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 outline-none focus:outline-none ring-0 focus:ring-0 focus:border-zinc-300 dark:focus:border-zinc-700 transition-colors shadow-sm"
 										type="text"
 										value={username}
@@ -217,7 +201,7 @@ function AuthForm() {
 
 						<div className="relative group mt-2">
 							<Input
-								placeholder="Email address"
+								aria-label="Email address" autoComplete="email" placeholder="Email address"
 								className="h-11 px-4 rounded-lg bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 outline-none focus:outline-none ring-0 focus:ring-0 focus:border-zinc-300 dark:focus:border-zinc-700 transition-colors shadow-sm"
 								type="email"
 								value={email}
@@ -228,7 +212,7 @@ function AuthForm() {
 
 						<div className="relative group mt-2">
 							<Input
-								placeholder="Password"
+								aria-label="Password" autoComplete={isLogin ? "current-password" : "new-password"} placeholder="Password"
 								className="h-11 px-4 rounded-lg bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 outline-none focus:outline-none ring-0 focus:ring-0 focus:border-zinc-300 dark:focus:border-zinc-700 transition-colors shadow-sm"
 								type="password"
 								value={password}
@@ -301,54 +285,6 @@ function AuthForm() {
 	);
 }
 
-function FloatingPaths({ position }: { position: number }) {
-	const paths = Array.from({ length: 36 }, (_, i) => ({
-		id: i,
-		d: `M-${380 - i * 5 * position} -${189 + i * 6}C-${
-			380 - i * 5 * position
-		} -${189 + i * 6} -${312 - i * 5 * position} ${216 - i * 6} ${
-			152 - i * 5 * position
-		} ${343 - i * 6}C${616 - i * 5 * position} ${470 - i * 6} ${
-			684 - i * 5 * position
-		} ${875 - i * 6} ${684 - i * 5 * position} ${875 - i * 6}`,
-		color: `rgba(15,23,42,${0.1 + i * 0.03})`,
-		width: 0.5 + i * 0.03,
-	}));
-
-	return (
-		<div className="pointer-events-none absolute inset-0">
-			<svg
-				className="h-full w-full text-slate-950 dark:text-white"
-				viewBox="0 0 696 316"
-				fill="none"
-			>
-				<title>Background Paths</title>
-				{paths.map((path) => (
-					<motion.path
-						key={path.id}
-						d={path.d}
-						stroke="currentColor"
-						strokeWidth={path.width}
-						strokeOpacity={0.1 + path.id * 0.03}
-						initial={{ pathLength: 0.3, opacity: 0.6 }}
-						animate={{
-							pathLength: 1,
-							opacity: [0.3, 0.6, 0.3],
-							pathOffset: [0, 1, 0],
-						}}
-						transition={{
-							duration: 20 + Math.random() * 10,
-							repeat: Number.POSITIVE_INFINITY,
-							ease: 'linear',
-						}}
-					/>
-				))}
-			</svg>
-		</div>
-	);
-}
-
-
 const GoogleIcon = (props: React.ComponentProps<'svg'>) => (
 	<svg
 		xmlns="http://www.w3.org/2000/svg"
@@ -360,12 +296,6 @@ const GoogleIcon = (props: React.ComponentProps<'svg'>) => (
 			<path d="M12.479,14.265v-3.279h11.049c0.108,0.571,0.164,1.247,0.164,1.979c0,2.46-0.672,5.502-2.84,7.669   C18.744,22.829,16.051,24,12.483,24C5.869,24,0.308,18.613,0.308,12S5.869,0,12.483,0c3.659,0,6.265,1.436,8.223,3.307L18.392,5.62   c-1.404-1.317-3.307-2.341-5.913-2.341C7.65,3.279,3.873,7.171,3.873,12s3.777,8.721,8.606,8.721c3.132,0,4.916-1.258,6.059-2.401   c0.927-0.927,1.537-2.251,1.777-4.059L12.479,14.265z" />
 		</g>
 	</svg>
-);
-
-const AppleIcon = (props: React.ComponentProps<'svg'>) => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 315" fill="currentColor" {...props}>
-        <path d="M213.803 167.03c.442 47.58 41.74 63.413 42.197 63.615-.35 1.156-6.654 22.758-22.152 45.422-13.43 19.645-27.42 39.155-49.32 39.585-21.46.43-28.264-12.724-52.753-12.724-24.58 0-32.22 12.294-52.754 13.153-21.437.868-37.472-20.975-51.3-40.89C13.627 236.43 0 186.046 0 137.95c0-40.06 25.845-61.275 46.8-62.144 20.57-.866 39.73 13.43 52.33 13.43 12.603 0 35.843-16.48 60.556-14.075 10.375.438 39.52 4.187 58.12 31.437-1.576.974-34.808 20.352-34.004 60.432zM152.617 41.977c11.53-13.93 19.293-33.344 17.165-52.658-16.51 1.258-36.81 11.532-48.74 25.46-9.524 11.082-18.73 30.85-16.185 49.79 18.257 1.413 36.21-8.665 47.76-22.593z" />
-    </svg>
 );
 
 const AuthSeparator = () => {

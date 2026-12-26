@@ -15,54 +15,6 @@ const firaSans = Inter({
 
 type TabType = 'All' | 'Unread' | 'Mentions' | 'Assigned';
 
-// Floating Paths matching the Auth Page style for background texture
-function FloatingPaths({ position }: { position: number }) {
-	const paths = Array.from({ length: 36 }, (_, i) => ({
-		id: i,
-		d: `M-${380 - i * 5 * position} -${189 + i * 6}C-${
-			380 - i * 5 * position
-		} -${189 + i * 6} -${312 - i * 5 * position} ${216 - i * 6} ${
-			152 - i * 5 * position
-		} ${343 - i * 6}C${616 - i * 5 * position} ${470 - i * 6} ${
-			684 - i * 5 * position
-		} ${875 - i * 6} ${684 - i * 5 * position} ${875 - i * 6}`,
-		color: `rgba(15,23,42,${0.1 + i * 0.03})`,
-		width: 0.5 + i * 0.03,
-	}));
-
-	return (
-		<div className="pointer-events-none absolute inset-0 opacity-[0.14] overflow-hidden mix-blend-screen scale-[1.3] -translate-y-32">
-			<svg
-				className="h-full w-full text-slate-950 dark:text-white"
-				viewBox="0 0 696 316"
-				fill="none"
-			>
-				<title>Background Paths</title>
-				{paths.map((path) => (
-					<motion.path
-						key={path.id}
-						d={path.d}
-						stroke="currentColor"
-						strokeWidth={path.width}
-						strokeOpacity={0.1 + path.id * 0.03}
-						initial={{ pathLength: 0.3, opacity: 0.6 }}
-						animate={{
-							pathLength: 1,
-							opacity: [0.3, 0.6, 0.3],
-							pathOffset: [0, 1, 0],
-						}}
-						transition={{
-							duration: 20 + Math.random() * 10,
-							repeat: Number.POSITIVE_INFINITY,
-							ease: 'linear',
-						}}
-					/>
-				))}
-			</svg>
-		</div>
-	);
-}
-
 export default function NotificationsPage() {
     const { notifications, isLoading, markAsRead, markAllAsRead } = useNotifications();
     const [activeTab, setActiveTab] = useState<TabType>('All');
@@ -93,10 +45,10 @@ export default function NotificationsPage() {
 
     return (
         <div className={`relative min-h-full font-sans ${firaSans.className}`}>
-            <FloatingPaths position={-1} />
+
             <div className="absolute inset-0 bg-transparent dark:bg-black/30 pointer-events-none" />
 
-            <div className="relative z-10 p-8 w-full max-w-4xl mx-auto space-y-8">
+            <div className="relative z-10 relay-page w-full max-w-4xl mx-auto space-y-8">
                 
                 {/* Header */}
                 <motion.header 

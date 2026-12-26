@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Filter, Download, MoreHorizontal, ArrowUpRight, ArrowDownRight, ArrowRight, FolderKanban, FileText, Clock, CheckCircle2 } from 'lucide-react';
+import { Filter, Download, ArrowRight, FolderKanban, FileText, Clock, CheckCircle2 } from 'lucide-react';
 import { Inter, PT_Serif } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceAnalytics } from '@/hooks/useWorkspaceAnalytics';
@@ -31,14 +31,14 @@ export default function DashboardPage() {
 
     if (analyticsLoading || projectsLoading) {
         return (
-            <div className={`p-8 w-full max-w-[1600px] mx-auto space-y-6 font-sans animate-pulse ${firaSans.className}`}>
+            <div className={`relay-page w-full max-w-[1600px] mx-auto space-y-6 font-sans animate-pulse ${firaSans.className}`}>
                 <div className="flex flex-col gap-2 mb-8">
                     <div className="w-48 h-8 bg-zinc-200 dark:bg-zinc-900 rounded-md flex-shrink-0" />
                     <div className="w-32 h-4 bg-zinc-100 dark:bg-zinc-900/50 rounded-md flex-shrink-0" />
                 </div>
                 
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                    <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div className="xl:col-span-7 grid grid-cols-2 gap-3 sm:gap-6">
                         {[1, 2, 3, 4].map(i => (
                             <div key={i} className="bg-white dark:bg-zinc-950 rounded-md p-5 border border-transparent dark:border-zinc-800/40 h-[140px] flex flex-col justify-between">
                                 <div className="flex justify-between items-center">
@@ -66,7 +66,7 @@ export default function DashboardPage() {
 
     // if (error) {
     //     return (
-    //         <div className={`p-8 w-full max-w-[1600px] mx-auto text-rose-500 font-medium`}>
+    //         <div className={`relay-page w-full max-w-[1600px] mx-auto text-rose-500 font-medium`}>
     //             Error loading analytics: {error}
     //         </div>
     //     )
@@ -87,10 +87,11 @@ export default function DashboardPage() {
         else if(p.priority === "LOW") lowCount = p._count;
     });
 
-    const totalPriority = (highCount + mediumCount + lowCount) || 1;
-    const pctHigh = (highCount / totalPriority) * 100;
-    const pctMedium = (mediumCount / totalPriority) * 100;
-    const pctLow = (lowCount / totalPriority) * 100;
+    const totalPriority = highCount + mediumCount + lowCount;
+    const priorityDivisor = Math.max(totalPriority, 1);
+    const pctHigh = (highCount / priorityDivisor) * 100;
+    const pctMedium = (mediumCount / priorityDivisor) * 100;
+    const pctLow = (lowCount / priorityDivisor) * 100;
 
     // SVG Mathematics for the Rings (Radius = 40, C = 2 * PI * 40 = 251.327)
     const circumference = 251.327;
@@ -138,12 +139,12 @@ export default function DashboardPage() {
     const maxRevenue = Math.max(Math.ceil(maxRevenueRaw / 2) * 2, 4); // Always at least 4 intervals
 
     return (
-        <div className={`p-8 w-full max-w-[1600px] mx-auto space-y-6 font-sans ${firaSans.className}`}>
+        <div className={`relay-page w-full max-w-[1600px] mx-auto space-y-6 font-sans ${firaSans.className}`}>
             {/* Header */}
             <header className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
                 <div>
-                    <h1 className="text-[26px] font-semibold text-zinc-900 dark:text-zinc-100 tracking-wide">Dashboard</h1>
-                    <p className={`text-zinc-500 text-[13px] mt-1 ${ptSerif.className}`}>Here's your activity details</p>
+                    <h1 className="text-[26px] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">Dashboard</h1>
+                    <p className={`text-zinc-500 text-[13px] mt-1`}>Your projects and assigned issues.</p>
                 </div>
                 
             </header>
@@ -152,37 +153,29 @@ export default function DashboardPage() {
             <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-6">
                 
                 {/* 4 Metric Cards (Left 7 cols) */}
-                <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="xl:col-span-7 grid grid-cols-2 gap-3 sm:gap-6">
                     <MetricCard 
-                        title="Total Projects" 
+                        title="Projects"
                         value={totalProjects.toString()} 
-                        pct="12.3%" 
-                        trendUp={true} 
-                        desc="Active across workspace"
+                        desc="In your workspace"
                         icon={FolderKanban}
                     />
                     <MetricCard 
-                        title="Total Issues" 
+                        title="Assigned issues"
                         value={totalIssues.toString()} 
-                        pct="20.1%" 
-                        trendUp={true} 
                         desc="Assigned to you"
                         icon={FileText}
                     />
                     <MetricCard 
                         title="Pending Issues" 
                         value={pendingIssues.toString()} 
-                        pct="7.6%" 
-                        trendUp={false} 
                         desc="Requires attention"
                         icon={Clock}
                     />
                     <MetricCard 
                         title="Resolved Issues" 
                         value={resolvedIssues.toString()} 
-                        pct="13%" 
-                        trendUp={true} 
-                        desc="Completed workloads"
+                        desc="Marked complete"
                         icon={CheckCircle2}
                     />
                 </div>
@@ -191,13 +184,10 @@ export default function DashboardPage() {
                 <div className="xl:col-span-5 bg-white dark:bg-zinc-950 shadow-sm rounded-md p-6 flex flex-col min-h-[300px]">
                     <div className="flex justify-between items-start mb-2">
                         <div>
-                            <h2 className="text-[14px] text-zinc-500 dark:text-zinc-400 font-medium mb-1.5">Project Performance</h2>
+                            <h2 className="text-[14px] text-zinc-500 dark:text-zinc-400 font-medium mb-1.5">Issues by project</h2>
                             <div className="flex items-center gap-3 mt-1">
-                                <span className={`text-[26px] font-semibold text-zinc-900 dark:text-white ${ptSerif.className}`}>{projectFilter === 'ALL' ? totalProjects : '1'} {projectFilter === 'ALL' ? 'Active' : 'Project'}</span>
-                                <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-md">
-                                    <ArrowRight size={12} strokeWidth={3} />
-                                    {projectFilter === 'ALL' ? 'Projects' : 'Isolated'}
-                                </span>
+                                <span className={`text-[26px] font-semibold text-zinc-900 dark:text-white ${ptSerif.className}`}>{projectFilter === 'ALL' ? totalProjects : 1} {projectFilter === 'ALL' && totalProjects !== 1 ? 'projects' : 'project'}</span>
+
                             </div>
                         </div>
                         
@@ -224,7 +214,7 @@ export default function DashboardPage() {
                                 </div>
                             </>
                         ) : (
-                            <span className="text-zinc-400">Viewing Isolated Efficiency & Delays</span>
+                            <span className="text-zinc-400">Issue breakdown for this project</span>
                         )}
                     </div>
 
@@ -246,7 +236,7 @@ export default function DashboardPage() {
                         <div className="relative w-[95%] h-full flex items-end justify-between pb-6 pl-4 z-10 opacity-100 mix-blend-normal">
                             {displayChart.length === 0 ? (
                                 <div className="absolute inset-0 flex items-center justify-center -translate-y-[10px]">
-                                    <span className="text-zinc-500 text-[11.5px] font-medium tracking-wide">No active workload data parameters detected.</span>
+                                    <span className="text-zinc-500 text-[11.5px] font-medium tracking-wide">No assigned issues to chart yet.</span>
                                 </div>
                             ) : (
                                 displayChart.map((m: any, idx: number) => {
@@ -380,7 +370,7 @@ export default function DashboardPage() {
                                 })() : (
                                     <tr>
                                         <td colSpan={5} className="px-6 py-12 text-center text-[12px] font-medium text-zinc-500">
-                                            No assigned workloads detected.
+                                            No issues assigned to you.
                                         </td>
                                     </tr>
                                 )}
@@ -398,7 +388,7 @@ export default function DashboardPage() {
 
                     <div className="flex-1 flex flex-row items-center justify-between w-full h-full relative pr-2">
                         {/* Dynamic SVG Donut Mapping */}
-                        <div className="w-[200px] h-[200px] relative group shrink-0 ml-4 transition-transform hover:scale-[1.03] duration-500">
+                        <div className="w-[45%] max-w-[180px] aspect-square relative group shrink-0 transition-transform hover:scale-[1.03] duration-500">
                             {/* Base Background Circle */}
                             <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none drop-shadow-sm">
                                 <circle cx="50" cy="50" r="40" fill="transparent" className="stroke-zinc-100 dark:stroke-zinc-900" strokeWidth="16" />
@@ -414,7 +404,7 @@ export default function DashboardPage() {
                             {/* Center Content */}
                             <div className="absolute inset-0 flex flex-col items-center justify-center z-10 pointer-events-none bg-white/5 dark:bg-black/5 rounded-full">
                                 <span className={`text-[36px] font-bold text-zinc-900 dark:text-zinc-50 leading-none ${ptSerif.className}`}>{totalPriority}</span>
-                                <span className="text-[10px] font-medium text-zinc-500 mt-1 uppercase tracking-wide">Workloads</span>
+                                <span className="text-[10px] font-medium text-zinc-500 mt-1 uppercase tracking-wide">Issues</span>
                             </div>
                         </div>
 
@@ -442,9 +432,9 @@ export default function DashboardPage() {
 
 // ------ Helper Components ------
 
-function MetricCard({ title, value, pct, trendUp, desc, icon: Icon }: any) {
+function MetricCard({ title, value, desc, icon: Icon }: any) {
     return (
-        <div className={`group bg-white dark:bg-zinc-950 shadow-sm rounded-md p-5 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors border border-transparent hover:border-zinc-200 dark:border-zinc-800 flex flex-col justify-between`}>
+        <div className={`group bg-white dark:bg-zinc-950 shadow-sm rounded-md p-5 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors border border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 flex flex-col justify-between`}>
             {/* Top Row */}
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
@@ -453,9 +443,7 @@ function MetricCard({ title, value, pct, trendUp, desc, icon: Icon }: any) {
                     </div>
                     <div className="text-[12px] font-medium text-zinc-700 dark:text-zinc-300 tracking-wide">{title}</div>
                 </div>
-                <button className="text-zinc-600 hover:text-zinc-500 dark:text-zinc-400 transition-colors">
-                    <MoreHorizontal size={14} />
-                </button>
+
             </div>
             
             {/* Bottom Row */}
@@ -463,19 +451,7 @@ function MetricCard({ title, value, pct, trendUp, desc, icon: Icon }: any) {
                 <div className={`text-[26px] font-semibold text-zinc-900 dark:text-white tracking-tight leading-none mb-3`}>
                     {value}
                 </div>
-                <div className="flex justify-between items-end">
-                    <div className="flex items-center gap-1.5">
-                        <span className={`flex items-center gap-0.5 text-[10px] font-bold ${trendUp ? "text-emerald-400" : "text-rose-400"}`}>
-                            {trendUp ? <ArrowUpRight size={12} strokeWidth={3} className="mb-px" /> : <ArrowDownRight size={12} strokeWidth={3} className="mb-px" />}
-                            {pct}
-                        </span>
-                        <span className="text-[11px] font-medium text-zinc-500 tracking-wide">{desc}</span>
-                    </div>
-                    
-                    <button className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1 hover:text-zinc-900 dark:text-white transition-colors group/btn">
-                        View Report <ArrowRight size={12} className="group-hover/btn:translate-x-0.5 transition-transform text-zinc-500" />
-                    </button>
-                </div>
+                <p className="text-xs text-zinc-500">{desc}</p>
             </div>
         </div>
     );

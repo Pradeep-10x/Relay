@@ -21,10 +21,10 @@ const firaSans = Inter({
 const GENERAL_LINKS = [
     { name: 'Dashboard', href: '/dashboard', iconSrc: '/Home_icon-icons.com_55890.svg' },
     { name: 'Workspace', href: '/workspace', iconSrc: '/workspace_icon_217150.svg' },
-    { name: 'Notification', href: '/notifications', iconSrc: '/alarm_alert_attention_bell_clock_notification_ring_icon_123203.svg' },
+    { name: 'Notifications', href: '/notifications', iconSrc: '/alarm_alert_attention_bell_clock_notification_ring_icon_123203.svg' },
 ];
 
-export function Sidebar() {
+export function Sidebar({ mobile = false }: { mobile?: boolean } = {}) {
     const pathname = usePathname();
     const { projects, isLoading } = useProjects();
     const { user } = useUser();
@@ -49,12 +49,12 @@ export function Sidebar() {
     };
 
     return (
-        <aside className={`w-[260px] h-screen bg-white dark:bg-[#0A0A0A] md:flex flex-col flex-shrink-0 text-zinc-600 dark:text-zinc-400 font-sans border-r border-zinc-200 dark:border-zinc-800 hidden ${firaSans.className}`}>
+        <aside className={`w-[228px] h-full bg-white dark:bg-[#0A0A0A] flex-col flex-shrink-0 text-zinc-600 dark:text-zinc-400 font-sans border-r border-zinc-200 dark:border-zinc-800 ${mobile ? 'flex' : 'hidden md:flex'} ${firaSans.className}`}>
             {/* Logo */}
-            <div className="h-20 flex items-center px-6 shrink-0 mt-2">
+            <div className="h-16 flex items-center px-6 shrink-0 border-b border-zinc-200">
                 <Link href="/" className="flex items-center gap-3 text-zinc-900 dark:text-white transition-colors">
                     <img src="/logo.svg" alt="Relay" className="w-[34px] h-[34px]" />
-                    <span className="font-bold text-xl tracking-wide">Relay</span>
+                    <span className="font-extrabold text-xl tracking-tight">Relay</span>
                 </Link>
             </div>
 
@@ -68,6 +68,7 @@ export function Sidebar() {
                             <Link 
                                 key={link.name} 
                                 href={link.href}
+                                aria-current={isActive ? 'page' : undefined}
                                 className={`flex items-center gap-4 px-4 py-3 rounded-lg transition-all text-sm font-medium ${
                                     isActive 
                                         ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-white font-semibold shadow-sm' 
@@ -76,7 +77,7 @@ export function Sidebar() {
                             >
                                 <img 
                                     src={link.iconSrc} 
-                                    alt={link.name} 
+                                    alt=""
                                     className={`w-[18px] h-[18px] object-contain transition-opacity ${isActive ? "opacity-100" : "opacity-80"}`} 
                                     style={{ filter: 'brightness(0)' }}
                                 />
@@ -92,6 +93,7 @@ export function Sidebar() {
                 {/* Projects Section */}
                 <div className="space-y-1">
                     <button 
+                        aria-expanded={isProjectsOpen}
                         onClick={() => setIsProjectsOpen(!isProjectsOpen)}
                         className="flex items-center justify-between w-full px-4 py-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors group"
                     >
@@ -112,10 +114,11 @@ export function Sidebar() {
                                     <Link 
                                         key={project.id} 
                                         href={`/project/${project.id}`}
+                                        aria-current={pathname === `/project/${project.id}` ? 'page' : undefined}
                                         className="flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:text-zinc-900 dark:hover:text-white group"
                                     >
                                         <div className="w-[22px] h-[22px] rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-center shrink-0 transition-colors">
-                                            <img src="/projects_icon_142976.svg" alt="Project" className="w-[12px] h-[12px] opacity-100 transition-opacity" style={{ filter: 'brightness(0)' }} />
+                                            <img src="/projects_icon_142976.svg" alt="" className="w-[12px] h-[12px] opacity-100 transition-opacity" style={{ filter: 'brightness(0)' }} />
                                         </div>
                                         <span className="text-[13px] font-medium truncate text-zinc-600 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-white">{project.name}</span>
                                     </Link>
@@ -132,7 +135,7 @@ export function Sidebar() {
             <div className="shrink-0 flex flex-col pt-3  mt-auto">
                 <div className="px-5 mb-3">
                     <Link 
-                        href="/settings"
+                        href="/settings" aria-current={pathname === "/settings" ? "page" : undefined}
                         className={`flex items-center gap-4 px-4 py-3 rounded-lg transition-all text-sm font-medium ${
                             pathname.startsWith('/settings') 
                                 ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-white font-semibold shadow-sm' 
@@ -141,7 +144,7 @@ export function Sidebar() {
                     >
                         <img 
                             src="/1904675-configuration-edit-gear-options-preferences-setting-settings_122525.svg" 
-                            alt="Settings" 
+                            alt=""
                             className={`w-[18px] h-[18px] object-contain transition-opacity ${pathname.startsWith('/settings') ? "opacity-100" : "opacity-80"}`} 
                             style={{ filter: 'brightness(0)' }}
                         />

@@ -132,31 +132,7 @@ export default function OnboardingPage() {
     }
 
     return (
-        <main className="relative min-h-screen overflow-hidden bg-zinc-50 dark:bg-black font-sans flex flex-col items-center justify-center p-4">
-            {/* Background elements identical to auth/page.tsx */}
-            <div className="absolute inset-0 overflow-hidden flex items-center justify-center p-4 z-0 pointer-events-none" aria-hidden="true">
-                <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-80 dark:opacity-70" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1000 1000">
-                    <defs>
-                        <g id="box3d">
-                            <polygon points="0,-40 60,-10 0,20 -60,-10" className="fill-zinc-200 dark:fill-zinc-800 stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" strokeLinejoin="round" />
-                            <polygon points="-60,-10 0,20 0,80 -60,50" className="fill-zinc-300 dark:fill-zinc-700 stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" strokeLinejoin="round" />
-                            <polygon points="0,20 60,-10 60,50 0,80" className="fill-zinc-100 dark:fill-zinc-900 stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" strokeLinejoin="round" />
-                        </g>
-                    </defs>
-                    <path d="M 200 200 C 400 50, 700 200, 850 450" fill="none" className="stroke-zinc-300 dark:stroke-zinc-700" strokeWidth="2" strokeDasharray="8 8" />
-                    <path d="M 850 450 C 900 700, 500 800, 300 850" fill="none" className="stroke-zinc-300 dark:stroke-zinc-700" strokeWidth="2" strokeDasharray="8 8" />
-                    <path d="M 300 850 C 100 900, 50 400, 200 200" fill="none" className="stroke-zinc-300 dark:stroke-zinc-700" strokeWidth="2" strokeDasharray="8 8" />
-                    <circle cx="530" cy="180" r="4" className="fill-white dark:fill-black stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" />
-                    <circle cx="750" cy="680" r="4" className="fill-white dark:fill-black stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" />
-                    <circle cx="150" cy="550" r="4" className="fill-white dark:fill-black stroke-zinc-400 dark:stroke-zinc-600" strokeWidth="2" />
-                    <g transform="translate(200, 200)"><use href="#box3d" /></g>
-                    <g transform="translate(850, 450)"><use href="#box3d" /></g>
-                    <g transform="translate(300, 850)"><use href="#box3d" /></g>
-                </svg>
-            </div>
-            
-
-
+        <main className="relay-entry relative min-h-screen bg-zinc-50 dark:bg-black font-sans flex flex-col items-center justify-center px-4 pb-10 pt-20">
             <Button variant="ghost" className="absolute top-7 left-5 z-20" asChild>
                 <a href="/">
                     <ChevronLeftIcon className='size-4 me-2' />
@@ -168,16 +144,16 @@ export default function OnboardingPage() {
                 initial="hidden"
                 animate="show"
                 variants={containerVariants}
-                className="w-full max-w-[500px] space-y-6 bg-white dark:bg-zinc-950 p-8 sm:p-10 rounded-[6px] shadow-xl border border-zinc-200 dark:border-zinc-800 relative z-10"
+                className="w-full max-w-[500px] space-y-6 bg-white dark:bg-zinc-950 p-8 sm:p-10 relay-sheet border border-zinc-200 dark:border-zinc-800 relative z-10"
             >
                 {/* Header Section */}
                 <motion.div variants={itemVariants} className="text-center space-y-2">
                     <img src="/logo.svg" alt="Relay" width={48} height={48} className="mx-auto mb-4" />
                     <h1 className="text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                        Hello, {user?.name?.split(' ')[0] || 'there'}
+                        Choose a workspace
                     </h1>
                     <p className="text-muted-foreground text-sm font-medium">
-                        Select a workspace to continue, or create a new one.
+                        Signed in as {user?.email}
                     </p>
                 </motion.div>
 

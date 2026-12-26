@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useRef, useState, useEffect } from 'react';
 import { ArrowUpRight, ArrowRight, ChevronLeft, ChevronRight, Users, FolderKanban, CheckCircle2, BarChart3, X, Copy, Check, MoreHorizontal, Trash2, UserMinus } from 'lucide-react';
-import { Inter, PT_Serif } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceOverview } from '@/hooks/useWorkspaceOverview';
 import { apiFetch } from '@/lib/api';
@@ -15,11 +16,6 @@ const firaSans = Inter({
     display: 'swap',
 });
 
-const ptSerif = PT_Serif({
-    weight: ['400', '700'],
-    subsets: ['latin'],
-    display: 'swap',
-});
 
 export default function WorkspacePage() {
     const { data, isLoading, error } = useWorkspaceOverview();
@@ -94,13 +90,13 @@ export default function WorkspacePage() {
 
     if (isLoading) {
         return (
-            <div className={`p-8 w-full max-w-[1600px] mx-auto space-y-8 font-sans animate-pulse ${firaSans.className}`}>
+            <div className={`relay-page w-full max-w-[1600px] mx-auto space-y-8 font-sans animate-pulse ${firaSans.className}`}>
                 <div className="flex flex-col gap-2 mb-2">
                     <div className="w-64 h-8 bg-zinc-200 dark:bg-zinc-900 rounded-md" />
                     <div className="w-48 h-4 bg-zinc-100 dark:bg-zinc-900/50 rounded-md mt-1" />
                 </div>
                 
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-px overflow-hidden rounded-md border border-zinc-200 bg-zinc-200">
                     {[1, 2, 3, 4].map(i => (
                         <div key={i} className="bg-white dark:bg-zinc-950 rounded-md p-5 border border-transparent dark:border-zinc-800/40 h-[140px] flex flex-col justify-between">
                             <div className="flex justify-between items-center mb-3">
@@ -155,14 +151,14 @@ export default function WorkspacePage() {
     const maxAssigned = Math.max(...data.members.map(m => m.assigned), 1);
 
     return (
-        <div className={`p-8 w-full max-w-[1600px] mx-auto space-y-8 font-sans ${firaSans.className}`}>
+        <div className={`relay-page w-full max-w-[1600px] mx-auto space-y-8 font-sans ${firaSans.className}`}>
 
             {/* ─── Header ─── */}
             <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-[26px] font-semibold text-zinc-900 dark:text-zinc-100 tracking-wide">Workspace Overview</h1>
-                    <p className={`text-zinc-500 text-[13px] mt-1 ${ptSerif.className}`}>
-                        Global control center for <span className="text-zinc-700 dark:text-zinc-300 font-medium">{data.workspaceName}</span>
+                    <h1 className="text-[26px] font-semibold text-zinc-900 dark:text-zinc-100 tracking-wide">Workspace</h1>
+                    <p className={`text-zinc-500 text-[13px] mt-1`}>
+                        Projects and team workload in <span className="text-zinc-700 dark:text-zinc-300 font-medium">{data.workspaceName}</span>
                     </p>
                 </div>
 
@@ -216,14 +212,11 @@ export default function WorkspacePage() {
             />
 
             {/* ─── Metric Cards ─── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-px overflow-hidden rounded-md border border-zinc-200 bg-zinc-200">
                 <StatCard
                     icon={<FolderKanban size={18} />}
                     label="Total Projects"
                     value={data.totalProjects}
-                    badge={`${data.totalProjects}`}
-                    badgeColor="bg-violet-500/15 text-violet-400"
-                    borderColor="border-l-violet-500"
                 />
                 <StatCard
                     icon={<Users size={18} />}
@@ -247,9 +240,7 @@ export default function WorkspacePage() {
                             )}
                         </div>
                     }
-                    badgeColor="bg-sky-500/15 text-sky-400"
-                    badge="Manage →"
-                    borderColor="border-l-sky-500"
+                    badge="Invite member"
                     onBadgeClick={() => setIsInviteOpen(true)}
                 />
                 <StatCard
@@ -257,18 +248,12 @@ export default function WorkspacePage() {
                     label="Issues Resolved"
                     value={`${data.resolvedPct}%`}
                     sub={`${data.resolvedIssues} of ${data.totalIssues} total issues`}
-                    badgeColor="bg-emerald-500/15 text-emerald-400"
-                    badge={`${data.resolvedPct}%`}
-                    borderColor="border-l-emerald-500"
                 />
                 <StatCard
                     icon={<BarChart3 size={18} />}
                     label="Completion Rate"
                     value={`${data.completionRate}%`}
                     sub="Across all projects"
-                    badgeColor="bg-amber-500/15 text-amber-400"
-                    badge={`${data.completionRate}%`}
-                    borderColor="border-l-amber-500"
                 />
             </div>
 
@@ -356,7 +341,7 @@ export default function WorkspacePage() {
 
                 <div ref={scrollRef} className="flex gap-5 overflow-x-auto pb-2 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-zinc-800">
                     {data.projects.map(project => (
-                        <ProjectCard key={project.id} project={project} ptSerif={ptSerif.className} onClick={() => router.push(`/project/${project.id}`)} />
+                        <ProjectCard key={project.id} project={project} />
                     ))}
                     {data.projects.length === 0 && (
                         <div className="w-full py-12 flex items-center justify-center text-zinc-600 text-sm">No projects in this workspace yet.</div>
@@ -426,9 +411,9 @@ export default function WorkspacePage() {
 
 // ───────── Helper Components ─────────
 
-function StatCard({ icon, label, value, badge, badgeColor, borderColor, sub, extra, onBadgeClick }: any) {
+function StatCard({ icon, label, value, badge, sub, extra, onBadgeClick }: any) {
     return (
-        <div className={`bg-white dark:bg-zinc-950 rounded-md p-5 shadow-sm border border-transparent dark:border-zinc-800/40 border-l-[3px] ${borderColor} flex flex-col justify-between group hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors`}>
+        <div className="flex flex-col justify-between gap-1 bg-white p-5">
             <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                     <span className="text-zinc-500 dark:text-zinc-500">{icon}</span>
@@ -438,7 +423,7 @@ function StatCard({ icon, label, value, badge, badgeColor, borderColor, sub, ext
                     <button 
                         onClick={onBadgeClick}
                         disabled={!onBadgeClick}
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${badgeColor} ${onBadgeClick ? 'hover:opacity-80 transition-opacity cursor-pointer' : 'cursor-default'}`}
+                        className="rounded border border-zinc-300 px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                     >
                         {badge}
                     </button>
@@ -451,11 +436,11 @@ function StatCard({ icon, label, value, badge, badgeColor, borderColor, sub, ext
     );
 }
 
-function ProjectCard({ project, ptSerif, onClick }: { project: any, ptSerif: string, onClick?: () => void }) {
+function ProjectCard({ project }: { project: any }) {
     const progressColor = project.progress >= 80 ? 'bg-emerald-500' : project.progress >= 40 ? 'bg-sky-500' : 'bg-amber-500';
 
     return (
-        <div onClick={onClick} className="min-w-[260px] cursor-pointer max-w-[300px] bg-white dark:bg-zinc-950 rounded-md p-5 shadow-sm border border-zinc-200/60 dark:border-zinc-800/40 flex-shrink-0 group hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
+        <Link href={`/project/${project.id}`} className="min-w-[260px] cursor-pointer max-w-[300px] bg-white dark:bg-zinc-950 rounded-md p-5 shadow-sm border border-zinc-200/60 dark:border-zinc-800/40 flex-shrink-0 group hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
             <div className="flex items-start justify-between mb-3">
                 <div>
                     <h3 className="text-[14px] font-semibold text-zinc-900 dark:text-white leading-snug">{project.name}</h3>
@@ -472,7 +457,7 @@ function ProjectCard({ project, ptSerif, onClick }: { project: any, ptSerif: str
             </div>
 
             <p className="text-[11px] text-zinc-500 mt-3">{project.totalIssues} Issues</p>
-        </div>
+        </Link>
     );
 }
 

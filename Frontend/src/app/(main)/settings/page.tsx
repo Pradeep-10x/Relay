@@ -165,14 +165,14 @@ export default function SettingsPage() {
 
     return (
         <div className={`relative min-h-full font-sans ${firaSans.className}`}>
-            <div className="relative z-10 p-8 w-full max-w-3xl mx-auto space-y-10">
+            <div className="relative z-10 relay-page w-full max-w-3xl mx-auto space-y-10">
                 <motion.header
                     initial={{ opacity: 0, y: -8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.4, ease: "easeOut" }}
                 >
                     <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">Settings</h1>
-                    <p className="text-[13px] text-zinc-500 mt-1">Manage your account settings and preferences.</p>
+                    <p className="text-[13px] text-zinc-500 mt-1">Update your profile, avatar, and password.</p>
                 </motion.header>
 
                 <motion.div 

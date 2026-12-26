@@ -29,16 +29,16 @@ function CallbackHandler() {
   }, [token, error, router]);
 
   return (
-    <div className="flex h-screen w-full flex-col items-center justify-center bg-zinc-50 dark:bg-black">
+    <div className="relay-entry flex min-h-dvh w-full flex-col items-center justify-center bg-zinc-50 dark:bg-black">
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-        className="flex flex-col items-center justify-center space-y-4"
+        role="status" className="relay-sheet bg-white p-10 flex flex-col items-center justify-center space-y-4"
       >
         <img src="/logo.svg" alt="Relay" width={64} height={64} className="animate-pulse" />
         <h2 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-          {error ? 'Authentication failed...' : 'Authenticating...'}
+          {error ? 'Sign-in failed' : 'Signing you in'}
         </h2>
         <p className="text-sm text-zinc-500">
           {error ? 'Redirecting back to login.' : 'Please wait while we log you in.'}

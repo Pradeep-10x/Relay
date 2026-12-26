@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Search, Bell } from 'lucide-react';
+import { Search, Bell, Menu, X } from 'lucide-react';
 import { Inter } from 'next/font/google';
 import { useUser } from '@/hooks/useUser';
 import { useProjects } from '@/hooks/useProjects';
+import Link from 'next/link';
+import { Sidebar } from './Sidebar';
 import { useRouter } from 'next/navigation';
 
 const firaSans = Inter({ 
@@ -17,6 +19,15 @@ export function Navbar() {
     const { user } = useUser();
     const { projects } = useProjects();
     const router = useRouter();
+    const drawer = useRef<HTMLDialogElement>(null);
+    const [menuOpen, setMenuOpen] = useState(false);
+
+    useEffect(() => {
+        const desktop = window.matchMedia('(min-width: 768px)');
+        const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
+        desktop.addEventListener('change', closeOnDesktop);
+        return () => desktop.removeEventListener('change', closeOnDesktop);
+    }, []);
     
     const [searchTerm, setSearchTerm] = useState("");
     const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -38,13 +49,22 @@ export function Navbar() {
     );
 
     return (
-        <header className={`h-16 bg-white/80 backdrop-blur-md flex items-center justify-between px-6 sticky top-0 z-40 shrink-0 border-b border-zinc-200/80 ${firaSans.className}`}>
-            {/* Left aligned Search */}
+        <header className={`h-16 bg-white/80 backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-6 sticky top-0 z-40 shrink-0 border-b border-zinc-200/80 ${firaSans.className}`}>
+            <button type="button" aria-label="Open navigation" aria-haspopup="dialog" onClick={() => { setMenuOpen(true); drawer.current?.showModal(); }} className="md:hidden p-2 rounded-md hover:bg-zinc-100"><Menu size={20} /></button>
+            <dialog ref={drawer} aria-label="Workspace navigation" className="relay-drawer" onClose={() => setMenuOpen(false)} onClick={event => {
+                if (event.target === drawer.current || (event.target as Element).closest('a')) drawer.current?.close();
+            }}>
+                {menuOpen && <div className="relative h-full w-fit">
+                    <button aria-label="Close navigation" onClick={() => drawer.current?.close()} className="absolute right-3 top-4 p-2"><X size={16} /></button>
+                    <Sidebar mobile />
+                </div>}
+            </dialog>
             <div className="flex-1 max-w-md relative" ref={searchRef}>
                 <div className="flex items-center gap-2.5 w-full h-9 px-3 rounded-lg bg-zinc-100/70 border border-transparent focus-within:border-zinc-300 focus-within:bg-white transition-colors">
                     <Search size={16} className="text-zinc-400 shrink-0" />
                     <input
                         type="text"
+                        aria-label="Search projects" onKeyDown={event => { if (event.key === "Escape") setIsSearchOpen(false); }}
                         placeholder="Search projects…"
                         value={searchTerm}
                         onChange={(e) => {
@@ -86,17 +106,16 @@ export function Navbar() {
             </div>
 
             {/* Right Nav Actions */}
-            <div className="flex items-center gap-4 pl-4">
+            <div className="flex items-center gap-1 sm:gap-4 sm:pl-4">
                 {/* Notification Bell */}
-                <button className="w-9 h-9 flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors relative shrink-0">
+                <Link href="/notifications" aria-label="Notifications" className="w-9 h-9 flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors relative shrink-0">
                     <Bell size={18} strokeWidth={2} />
-                    <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-rose-500 ring-2 ring-white" />
-                </button>
+                </Link>
 
                 <div className="w-px h-6 bg-zinc-200" />
 
                 {/* User Profile */}
-                <div className="flex items-center gap-2.5 cursor-pointer group shrink-0 pl-1 pr-2 py-1 rounded-lg hover:bg-zinc-100 transition-colors">
+                <Link href="/settings" aria-label="Account settings" className="flex items-center gap-2.5 cursor-pointer group shrink-0 pl-1 pr-2 py-1 rounded-lg hover:bg-zinc-100 transition-colors">
                     <div className="w-8 h-8 rounded-full overflow-hidden ring-1 ring-zinc-200 transition-colors shrink-0">
                         <img
                             src={user?.avatar || '/4092564-about-mobile-ui-profile-ui-user-website_114033.svg'}
@@ -108,7 +127,7 @@ export function Navbar() {
                         <span className="text-[13px] font-semibold text-zinc-900 truncate w-full">{user ? user.name : "Loading..."}</span>
                         <span className="text-[11px] text-zinc-500 truncate w-full">{user ? user.email : "..."}</span>
                     </div>
-                </div>
+                </Link>
             </div>
         </header>
     );
