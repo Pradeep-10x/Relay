@@ -540,6 +540,9 @@ function IssueCard({ issue, provided, isDragging, onClick }: any) {
                     title={firstName}
                     className="w-6 h-6 rounded-full overflow-hidden ring-2 ring-white dark:ring-zinc-950 bg-zinc-100 dark:bg-zinc-900 shrink-0"
                 >
+                    {issue.state?.name === 'REVIEW' && <span className="text-xs text-zinc-600">
+                        {issue.reviewer?.name ? `Review: ${issue.reviewer.name}` : 'Reviewer unassigned'}
+                    </span>}
                     {issue.blockedBy?.[0] && <a href={`/issue/${issue.blockedBy[0].blocker.id}`}
                         className="text-xs font-medium text-rose-700 underline" onClick={event => event.stopPropagation()}>
                         Blocked by {issue.blockedBy[0].blocker.key}

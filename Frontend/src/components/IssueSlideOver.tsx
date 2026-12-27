@@ -194,7 +194,16 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     const privileged = issue?.viewerRole === 'OWNER' || issue?.viewerRole === 'ADMIN';
     const designated = !!user?.id && user.id === issue?.reviewerId;
     const canApprove = privileged || (designated && issue?.project?.reviewerCanApprove);
-    const canEditReview = privileged || (!!user?.id && user.id === issue?.assigneeId);
+    const canEditDetails = privileged || (!!user?.id && (
+        user.id === issue?.assigneeId || (user.id === issue?.reporterId && issue.state?.name === 'OPEN')
+    ));
+
+    async function assignToMe() {
+        try {
+            await request(`/api/v1/issues/${issueId}/self-assign`, { method: 'PATCH' });
+        } catch (failure) { reportError(failure); }
+        finally { await fetchIssue(); }
+    }
 
     async function recordReview(decision: 'approve' | 'request_changes') {
         if (reviewSaving) return;
@@ -321,7 +330,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                 <div className="space-y-2.5 relative group">
                                     <div className="flex items-center justify-between">
                                         <h3 className="text-[13px] font-semibold text-zinc-900">Description</h3>
-                                        {!isEditingDesc && (
+                                        {!isEditingDesc && canEditDetails && (
                                             <button
                                                 onClick={() => { setEditDescription(issue.description ?? ''); setDraftVersion(issue.version); setIsEditingDesc(true); }}
                                                 className="opacity-0 group-hover:opacity-100 text-[12px] font-medium text-zinc-500 hover:text-zinc-800 transition-all"
@@ -491,6 +500,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                 return (
                                                     <button
                                                         key={p}
+                                                        disabled={!canEditDetails}
                                                         onClick={() => updatePriority(p)}
                                                         className={`h-8 flex items-center justify-center gap-1.5 rounded-lg border text-[11px] font-medium transition-all ${
                                                             isActive ? 'border-zinc-300 bg-zinc-100 text-zinc-900' : 'text-zinc-500 border-zinc-200 bg-white hover:bg-zinc-50'
@@ -505,7 +515,9 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                     </Field>
 
                                     {/* Assignee */}
-                                    <Field label="Assignee">
+                                    <Field label="Assignee" action={!issue.assigneeId && (
+                                        <button type="button" className="text-xs underline" onClick={() => void assignToMe()}>Assign to me</button>
+                                    )}>
                                         <SelectShell value={
                                             issue.assignee ? (
                                                 <><Avatar name={issue.assignee.name} src={issue.assignee.avatar} sm /><span className="font-medium text-zinc-800 truncate max-w-[120px]">{issue.assignee.name}</span></>
@@ -513,7 +525,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                 <><span className="w-6 h-6 rounded-full bg-zinc-100 border border-dashed border-zinc-300 flex items-center justify-center"><UserPlus size={11} className="text-zinc-400" /></span><span className="text-zinc-500">Unassigned</span></>
                                             )
                                         }>
-                                            <select value={issue.assigneeId || 'unassigned'} onChange={handleUpdateAssignee} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                                            <select aria-label="Assignee" disabled={!canEditDetails} value={issue.assigneeId || 'unassigned'} onChange={handleUpdateAssignee} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
                                                 <option value="unassigned">Unassigned</option>
                                                 {members.map((m: any) => <option key={m.userId} value={m.userId}>{m.user.name}</option>)}
                                             </select>
@@ -521,7 +533,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                     </Field>
 
                                     <Field label="Due date">
-                                        <input aria-label="Due date" type="date" value={issue.dueDate ? new Date(issue.dueDate).toLocaleDateString('sv-SE') : ''}
+                                        <input aria-label="Due date" type="date" disabled={!canEditDetails} value={issue.dueDate ? new Date(issue.dueDate).toLocaleDateString('sv-SE') : ''}
                                             onChange={async event => {
                                                 const value = event.target.value;
                                                 try {
@@ -536,7 +548,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                     </Field>
 
                                     <Field label="Reviewer">
-                                        <select aria-label="Reviewer" value={issue.reviewerId ?? ''} disabled={!canEditReview}
+                                        <select aria-label="Reviewer" value={issue.reviewerId ?? ''} disabled={!canEditDetails}
                                             onChange={async event => {
                                                 try {
                                                     await request(`/api/v1/issues/${issueId}`, {

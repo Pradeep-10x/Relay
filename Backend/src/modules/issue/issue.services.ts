@@ -502,12 +502,10 @@ export const updateIssueService = async (
       membership.role === "ADMIN" || membership.role === "OWNER";
 
     const isAssignee = issue.assigneeId === userId;
+    const isReporterWhileOpen = issue.reporterId === userId && issue.state.name === "OPEN";
 
-    if (!isPrivileged && !isAssignee) {
-      throw new ApiError(
-        403,
-        "Only assignee or admin can edit this issue"
-      );
+    if (!isPrivileged && !isAssignee && !isReporterWhileOpen) {
+      throw new ApiError(403, "Only the assignee, a project admin, or the reporter of an open issue can edit it");
     }
 
     if (data.assigneeId && !(await tx.projectMember.findUnique({

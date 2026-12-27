@@ -33,6 +33,7 @@ export const getKanbanBoardService = async (projectId : string , userId : string
     },
     include: {
       state: true,
+      reviewer: { select: { name: true } },
       blockedBy: {
         where: { blocker: { isDeleted: false, state: { name: { not: "DONE" } } } },
         select: { blocker: { select: { id: true, key: true } } },
