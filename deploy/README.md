@@ -267,11 +267,10 @@ responses or out-of-memory kills justify moving to t3.small.
 
 ## 9. Give GitHub Actions SSH access
 
-GitHub's hosted runner has its own outbound IP. The existing workflow needs
-a route to port 22. Below is one low-cost option using a temporary /32 rule
-on the dedicated relay-web group. This requires the workflow edits in step
-10 before merging to master. Restrict master changes to trusted maintainers.
-The deployment key gives Docker access, which carries host-level privileges.
+The runner connects directly to EC2 over SSH. Its IP must be allowed by
+the EC2 security group on TCP port 22. A rule restricted to your computer's
+IP alone will block a GitHub-hosted runner. The deployment key gives Docker
+access, which carries host-level privileges.
 
 **Local** — create a dedicated key. Use an empty passphrase for this automated
 key. Keep the administrator PEM separate.
@@ -295,112 +294,19 @@ these repository **secrets**:
 The known_hosts entry looks like `203.0.113.10 ssh-ed25519 AAAA...`.
 Use the actual IP and key. Keep provider credentials in the EC2 .env.
 
-## 10. Allow the deployment runner temporarily
+## 10. Enable automatic deployment
 
-**AWS console** — in IAM → Identity providers, add OpenID Connect if missing.
-Use https://token.actions.githubusercontent.com and audience sts.amazonaws.com.
-Create an IAM role for web identity named RelayGithubDeploy. Use your GitHub
-organization or username, repository Relay and branch master. Confirm its
-trust policy under Trust relationships. Replace ACCOUNT_ID with your 12-digit
-AWS account number, and use the exact repository subject for master. For
-legacy GitHub subjects this looks like:
+Under Settings → Secrets and variables → Actions → Variables, set the
+repository variable EC2_AUTO_DEPLOY to true. Select Actions → Relay →
+Run workflow → master to verify the first run. Later pushes to master
+automatically deploy once tests and both image pushes succeed.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": {
-      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
-    },
-    "Action": "sts:AssumeRoleWithWebIdentity",
-    "Condition": {
-      "StringEquals": {
-        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:Pradeep-10x/Relay:ref:refs/heads/master"
-      }
-    }
-  }]
-}
-```
-
-For repositories using immutable subjects, use the exact owner and repo IDs
-from GitHub's OIDC configuration. See [GitHub subject formats](https://docs.github.com/en/actions/reference/security/oidc).
-Keep the branch restriction. Add an inline permissions policy under the role's
-Permissions tab. Replace the region, account and group ID with your values.
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Action": ["ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress"],
-    "Resource": "arn:aws:ec2:ap-south-1:ACCOUNT_ID:security-group/sg-EXAMPLE"
-  }]
-}
-```
-
-This role can change inbound rules on the chosen group. Use it only for this
-instance. In GitHub Settings → Secrets and variables → Actions → Variables add
-AWS_DEPLOY_ROLE (the role ARN), AWS_REGION (e.g. ap-south-1), and EC2_SG_ID.
-
-**Local** — edit .github/workflows/main.yml before pushing. Under the
-`deploy:` job at the same level as `needs:`, add:
-
-```yaml
-    permissions:
-      contents: read
-      id-token: write
-```
-
-Insert these two steps immediately before the existing Install tested images
-and migrate step. The runner obtains short-lived AWS credentials and allows
-its own public IPv4 address for SSH.
-
-```yaml
-      - uses: aws-actions/configure-aws-credentials@v5
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: Allow runner SSH
-        id: ingress
-        env:
-          GROUP_ID: ${{ vars.EC2_SG_ID }}
-        run: |
-          ip=$(curl -4fsS https://checkip.amazonaws.com)
-          aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
-            --protocol tcp --port 22 --cidr "$ip/32"
-          echo "ip=$ip" >> "$GITHUB_OUTPUT"
-```
-
-Append this final step to the deploy job, aligned with the other steps:
-
-```yaml
-      - name: Remove runner SSH rule
-        if: always() && steps.ingress.outputs.ip != ''
-        env:
-          GROUP_ID: ${{ vars.EC2_SG_ID }}
-          RUNNER_IP: ${{ steps.ingress.outputs.ip }}
-        run: |
-          aws ec2 revoke-security-group-ingress --group-id "$GROUP_ID" \
-            --protocol tcp --port 22 --cidr "$RUNNER_IP/32"
-```
-
-After the first run or a hard cancellation, check the security group. Remove
-any leftover runner SSH entry. AWS security group rules have no automatic TTL.
-
-## 11. Enable automatic deployment
-
-After steps 9 and 10, merge your temporary SSH access workflow changes into
-master and verify CI. Under Settings → Secrets and variables → Actions →
-Variables, set the repository variable EC2_AUTO_DEPLOY to true. Select
-Actions → Relay → Run workflow → master. Check both jobs and repeat step 8.
-The runner copies compose.yaml and start.sh over SSH. EC2 pulls both images
-from GHCR using the commit tag and runs the deployment script. Application
+The runner copies compose.yaml and start.sh via SCP, then runs docker compose
+pull and bash start.sh over SSH using the tested commit tag. Application
 credentials stay in ~/relay/.env. Set EC2_AUTO_DEPLOY to false to pause
 automatic deployment while continuing to publish releases.
 
-## 12. Operations and recovery
+## 11. Operations and recovery
 
 **EC2** — run from ~/relay. Inspect logs privately and redact credentials
 or user data before sharing excerpts.
@@ -418,9 +324,8 @@ free -h
 
 | Symptom | First check |
 |---|---|
-| SSH timeout | IP, public subnet, port 22 source, runner rule |
+| SSH timeout | IP, public subnet, port 22 access from the runner |
 | Permission denied (publickey) | ubuntu username and matching public key in authorized_keys |
-| AWS role rejected | Exact GitHub subject, audience, trust policy, region and role ARN |
 | 502 | Local /auth and /ready, container logs and Nginx upstream ports |
 | Prisma migration failure | DIRECT_URL, selected database and migration history |
 | Redis disconnected | rediss:// TCP credentials and Upstash access rules |
