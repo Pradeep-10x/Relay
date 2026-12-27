@@ -10,6 +10,14 @@ async function refreshSession() {
     if (response.status === 401) {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('activeWorkspaceId');
+        const issueURL = new URL(window.location.href);
+        const panelId = issueURL.searchParams.get('issue');
+        if (/^\/issue\/[a-z0-9-]+$/i.test(issueURL.pathname)) {
+            const comment = issueURL.searchParams.get('comment');
+            sessionStorage.setItem('relay:open-issue', issueURL.pathname + (comment && /^[a-z0-9-]+$/i.test(comment) ? `?comment=${comment}` : ''));
+        } else if (panelId && /^[a-z0-9-]+$/i.test(panelId)) {
+            sessionStorage.setItem('relay:open-issue', `/issue/${panelId}`);
+        }
         window.location.replace('/auth');
         return null;
     }

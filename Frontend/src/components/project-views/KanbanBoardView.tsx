@@ -9,6 +9,7 @@ import {
     Circle, CircleDashed, CircleDot, CircleCheck, CircleSlash, Loader,
 } from 'lucide-react';
 import { useKanban } from '@/hooks/useKanban';
+import { useIssuePanel } from '@/hooks/useIssuePanel';
 import { IssueSlideOver } from '@/components/IssueSlideOver';
 import { CreateIssueModal } from '@/components/CreateIssueModal';
 
@@ -49,7 +50,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
     const markChanged = useCallback(() => { issueChanged.current = true; }, []);
     const { data, isLoading, error, moveIssue, refresh } = useKanban(projectId);
 
-    const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+    const [selectedIssueId, setSelectedIssueId] = useIssuePanel();
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
     // Avoid hydration mismatch with @hello-pangea/dnd
@@ -343,7 +344,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
 
             {selectedIssueId && (
                 <IssueSlideOver
-                    issueId={selectedIssueId}
+                    key={selectedIssueId} issueId={selectedIssueId}
                     onIssueChanged={markChanged}
                     onClose={() => {
                         setSelectedIssueId(null);

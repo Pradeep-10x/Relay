@@ -735,7 +735,10 @@ export const getIssueByIdService = async (issueId: string, userId: string) => {
       assignee: { select: { id: true, name: true, avatar: true } },
       reporter: { select: { id: true, name: true, avatar: true } },
       state: true,
-      project: { select: { id: true, key: true, name: true } },
+      project: { select: {
+        id: true, key: true, name: true, workspaceId: true,
+        WorkflowStates: { orderBy: { order: "asc" }, select: { id: true, name: true } },
+      } },
       blocking: { include: { blocked: { select: { id: true, key: true, title: true, state: true } } } },
       blockedBy: { include: { blocker: { select: { id: true, key: true, title: true, state: true } } } },
       issueComments: {

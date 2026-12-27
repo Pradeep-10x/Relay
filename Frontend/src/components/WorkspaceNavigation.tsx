@@ -49,6 +49,12 @@ export function WorkspaceNavigation({ children }: { children: React.ReactNode })
         return () => controller.abort();
     }, []);
 
+    useEffect(() => {
+        const sync = () => setWorkspaceId(localStorage.getItem('activeWorkspaceId') ?? '');
+        window.addEventListener('relay:workspace', sync);
+        return () => window.removeEventListener('relay:workspace', sync);
+    }, []);
+
     const refreshProjects = useCallback(async () => {
         if (!workspaceId) return;
         try {

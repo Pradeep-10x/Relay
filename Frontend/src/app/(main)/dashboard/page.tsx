@@ -6,6 +6,7 @@ import { Inter, PT_Serif } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceAnalytics } from '@/hooks/useWorkspaceAnalytics';
 import { useProjects } from '@/hooks/useProjects';
+import { useIssuePanel } from '@/hooks/useIssuePanel';
 import { IssueSlideOver } from '@/components/IssueSlideOver';
 
 const firaSans = Inter({ 
@@ -27,7 +28,7 @@ export default function DashboardPage() {
     const [statusFilter, setStatusFilter] = React.useState('ALL');
     const [projectFilter, setProjectFilter] = React.useState('ALL');
     const [sortFilter, setSortFilter] = React.useState('RECENT');
-    const [selectedIssueId, setSelectedIssueId] = React.useState<string | null>(null);
+    const [selectedIssueId, setSelectedIssueId] = useIssuePanel();
 
     if (analyticsLoading || projectsLoading) {
         return (
@@ -421,7 +422,7 @@ export default function DashboardPage() {
             {/* Global Issue Viewer Node */}
             {selectedIssueId && (
                 <IssueSlideOver 
-                    issueId={selectedIssueId} 
+                    key={selectedIssueId} issueId={selectedIssueId}
                     onClose={() => setSelectedIssueId(null)} 
                     availableStates={data?.workflowStates || []}
                 />

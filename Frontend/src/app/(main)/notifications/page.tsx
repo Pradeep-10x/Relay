@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useState } from 'react';
 import { Inter } from 'next/font/google';
 import { useNotifications, NotificationItem } from '@/hooks/useNotifications';
@@ -24,7 +25,7 @@ export default function NotificationsPage() {
     // Derived UI based on the tab chosen
     const filteredNotifications = notifications.filter(n => {
         if (activeTab === 'Unread') return !n.read;
-        if (activeTab === 'Assigned') return n.type === 'ASSIGNMENT';
+        if (activeTab === 'Assigned') return n.type === 'ISSUE_ASSIGNED';
         if (activeTab === 'Mentions') return n.type === 'MENTION';
         return true; // 'All'
     });
@@ -87,7 +88,7 @@ export default function NotificationsPage() {
                         let count = 0;
                         if (tab === 'All') count = notifications.length;
                         if (tab === 'Unread') count = unreadCount;
-                        if (tab === 'Assigned') count = notifications.filter(n => n.type === 'ASSIGNMENT').length;
+                        if (tab === 'Assigned') count = notifications.filter(n => n.type === 'ISSUE_ASSIGNED').length;
                         if (tab === 'Mentions') count = notifications.filter(n => n.type === 'MENTION').length;
 
                         return (
@@ -178,10 +179,13 @@ function NotificationCard({ notification, onMarkRead }: { notification: Notifica
     let mainText = <span>Notification related to <strong>{notification.issue?.title || 'an issue'}</strong></span>;
     let typeLabel = "UPDATE";
     
-    if (notification.type === 'ASSIGNMENT') {
+    if (notification.type === 'ISSUE_ASSIGNED') {
         icon = <UserPlus size={18} className="text-zinc-900 dark:text-zinc-100" />;
         mainText = <span>You were <strong>assigned to</strong> — {notification.issue?.title || 'an issue'}</span>;
         typeLabel = "ASSIGNMENT";
+    } else if (notification.type === 'ISSUE_OVERDUE') {
+        mainText = <span><strong>{notification.issue?.title || 'An issue'}</strong> is overdue</span>;
+        typeLabel = "OVERDUE";
     } else if (notification.type === 'STATUS_CHANGE') {
         icon = <Check size={18} className="text-zinc-900 dark:text-zinc-100" />;
         mainText = <span>Issue <strong>{notification.issue?.title || 'an issue'}</strong> changed status</span>;
@@ -213,7 +217,12 @@ function NotificationCard({ notification, onMarkRead }: { notification: Notifica
             {/* Content Body */}
             <div className="flex-1 min-w-0 flex flex-col justify-center">
                 <p className={`text-[14px] leading-relaxed truncate tracking-wide ${isUnread ? 'text-zinc-900 font-medium dark:text-zinc-100' : 'text-zinc-600 dark:text-zinc-400'}`}>
-                    {mainText}
+                    {notification.issue ? <Link
+                        href={`/issue/${notification.issue.id}${notification.comment ? `?comment=${notification.comment.id}` : ''}`}
+                        onClick={isUnread ? onMarkRead : undefined}
+                        className="hover:underline focus-visible:underline">
+                        {mainText}
+                    </Link> : mainText}
                 </p>
                 <div className="flex items-center gap-2 mt-2">
                     <span className="text-[11px] font-medium text-zinc-500">{timeAgo}</span>
@@ -229,7 +238,7 @@ function NotificationCard({ notification, onMarkRead }: { notification: Notifica
                 <button 
                     onClick={onMarkRead}
                     className="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 border hover:text-zinc-900 dark:hover:text-white transition-all mr-4 bg-transparent"
-                    title="Mark as read"
+                    title="Mark as read" aria-label="Mark as read"
                 >
                     <Check size={16} strokeWidth={2.5} />
                 </button>

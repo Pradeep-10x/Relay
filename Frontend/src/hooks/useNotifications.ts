@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useRelaySocket } from '@/components/Realtime';
 import { useToast } from '@/components/providers';
 import { apiFetch } from '@/lib/api';
 
@@ -16,6 +17,7 @@ export interface NotificationItem {
 
 export function useNotifications() {
     const notify = useToast();
+    const socket = useRelaySocket();
     const [notifications, setNotifications] = useState<NotificationItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -34,6 +36,16 @@ export function useNotifications() {
     useEffect(() => {
         fetchNotifications();
     }, [fetchNotifications]);
+
+    useEffect(() => {
+        if (!socket) return;
+        socket.on('notification', fetchNotifications);
+        socket.on('connect', fetchNotifications);
+        return () => {
+            socket.off('notification', fetchNotifications);
+            socket.off('connect', fetchNotifications);
+        };
+    }, [socket, fetchNotifications]);
 
     const markRead = async (ids: string[]) => {
         if (!ids.length) return;

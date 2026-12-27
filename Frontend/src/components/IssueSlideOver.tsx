@@ -9,6 +9,8 @@ import { useUser } from '@/hooks/useUser';
 
 interface IssueSlideOverProps {
     issueId: string;
+    highlightComment?: string | null;
+    onWorkspaceResolved?: (id: string) => void;
     onClose: () => void;
     onIssueChanged?: () => void;
     availableStates?: { id: string; name: string }[];
@@ -21,7 +23,7 @@ const STATE_DOT: Record<string, string> = {
 };
 const dotFor = (name?: string) => STATE_DOT[(name || '').toUpperCase().replace(/[\s-]+/g, '_')] || 'bg-zinc-400';
 
-export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStates = [] }: IssueSlideOverProps) {
+export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStates = [], highlightComment, onWorkspaceResolved }: IssueSlideOverProps) {
     const notify = useToast();
     const reportError = useCallback((error: unknown) => {
         notify({ type: 'error', text: error instanceof Error ? error.message : 'Couldn’t save this change.' });
@@ -41,6 +43,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'comments' | 'activity'>('comments');
 
+    const states = issue?.project?.WorkflowStates ?? availableStates;
     const { user } = useUser();
 
     // Comments
@@ -66,15 +69,21 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
             const res = await request(`/api/v1/issues/${issueId}`);
             const data = await res.json();
             setIssue(data);
+            if (data.project?.workspaceId) onWorkspaceResolved?.(data.project.workspaceId);
             setEditDescription(data.description || '');
         } catch (err) {
             reportError(err);
         } finally {
             setIsLoading(false);
         }
-    }, [issueId, request, reportError]);
+    }, [issueId, request, reportError, onWorkspaceResolved]);
 
     useEffect(() => { fetchIssue(); }, [fetchIssue]);
+    useEffect(() => {
+        if (!highlightComment || !issue || activeTab !== 'comments') return;
+        const target = document.getElementById(`comment-${highlightComment}`);
+        target?.scrollIntoView({ block: 'center' });
+    }, [issue, highlightComment, activeTab]);
 
     const handleAddComment = async () => {
         if (!commentText.trim()) return;
@@ -154,7 +163,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
 
     const updateState = async (e: React.ChangeEvent<HTMLSelectElement>) => {
         const targetStateId = e.target.value;
-        const stateObj = availableStates.find(s => s.id === targetStateId);
+        const stateObj = states.find((state: { id: string }) => state.id === targetStateId);
         if (stateObj) {
             try {
                 await request(`/api/v1/issues/${issueId}/state`, {
@@ -219,6 +228,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
         <AnimatePresence>
             {/* Backdrop */}
             <motion.div
+                key="issue-backdrop"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                 onClick={onClose}
                 className="fixed inset-0 bg-zinc-900/40 z-[100] backdrop-blur-sm"
@@ -226,6 +236,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
 
             {/* Panel */}
             <motion.div
+                key="issue-panel"
                 initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
                 transition={{ type: "spring", stiffness: 320, damping: 34 }}
                 className="fixed top-0 right-0 h-dvh w-full max-w-[820px] bg-white border-l border-zinc-200 shadow-pop z-[110] flex flex-col font-sans"
@@ -236,7 +247,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                     </div>
                 ) : !issue ? (
                     <div className="flex flex-col items-center justify-center flex-1 text-zinc-500 gap-3">
-                        <p className="text-[14px]">Issue not found</p>
+                        <p className="text-[14px]">This issue is unavailable or you no longer have access.</p>
                         <button onClick={onClose} className="text-[13px] font-medium text-zinc-900 underline underline-offset-4">Close</button>
                     </div>
                 ) : (
@@ -246,7 +257,14 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                             <span className="text-[12.5px] font-medium text-zinc-500 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-md tracking-wide">
                                 {issue.key || `#${issue.id.slice(0, 5).toUpperCase()}`}
                             </span>
+                            <button type="button" className="ml-auto mr-3 text-sm underline" onClick={async () => {
+                                try {
+                                    await navigator.clipboard.writeText(new URL(`/issue/${issueId}`, window.location.origin).href);
+                                    notify({ type: 'success', text: 'Issue link copied.' });
+                                } catch { notify({ type: 'error', text: 'Couldn’t copy the issue link.' }); }
+                            }}>Copy issue link</button>
                             <button
+                                aria-label="Close issue"
                                 onClick={onClose}
                                 className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
                             >
@@ -347,7 +365,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                     const isOwn = user?.id && comment.user?.id === user.id;
                                                     const isEditing = editingCommentId === comment.id;
                                                     return (
-                                                        <div key={comment.id} className="flex gap-3 group/c">
+                                                        <div key={comment.id} id={`comment-${comment.id}`} className={`flex gap-3 group/c ${comment.id === highlightComment ? "rounded-lg bg-amber-50 ring-2 ring-amber-300 p-2" : ""}`}>
                                                             <Avatar name={comment.user?.name} src={comment.user?.avatar} />
                                                             <div className="flex-1 space-y-1 min-w-0">
                                                                 <div className="flex items-center gap-2">
@@ -417,7 +435,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                     <Field label="Status">
                                         <SelectShell value={<><span className={`w-2 h-2 rounded-full ${dotFor(issue.state?.name)}`} /><span className="capitalize">{(issue.state?.name || 'todo').toLowerCase().replace(/_/g, ' ')}</span></>}>
                                             <select value={issue.stateId || issue.state?.id || ''} onChange={updateState} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
-                                                {availableStates.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+                                                {states.map((st: { id: string; name: string }) => <option key={st.id} value={st.id}>{st.name}</option>)}
                                             </select>
                                         </SelectShell>
                                     </Field>
@@ -499,7 +517,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                     <div key={b.id} className="group/d flex items-center gap-2 text-[12px] text-zinc-700 bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 rounded-lg">
                                                         <Link2 size={12} className="text-rose-500 shrink-0" />
                                                         <span className="text-zinc-500">Blocked by</span>
-                                                        <span className="font-medium truncate">{b.blocker?.key}</span>
+                                                        <a href={`/issue/${b.blocker?.id}`} className="font-medium truncate underline">{b.blocker?.key}</a>
                                                         <button onClick={() => handleRemoveDependency(b.blocker?.id)} className="ml-auto opacity-0 group-hover/d:opacity-100 text-zinc-400 hover:text-rose-600 transition-all"><X size={13} /></button>
                                                     </div>
                                                 ))}
@@ -507,7 +525,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                     <div key={b.id} className="flex items-center gap-2 text-[12px] text-zinc-700 bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 rounded-lg">
                                                         <Link2 size={12} className="text-amber-500 shrink-0" />
                                                         <span className="text-zinc-500">Blocks</span>
-                                                        <span className="font-medium truncate">{b.blocked?.key}</span>
+                                                        <a href={`/issue/${b.blocked?.id}`} className="font-medium truncate underline">{b.blocked?.key}</a>
                                                     </div>
                                                 ))}
                                             </div>
