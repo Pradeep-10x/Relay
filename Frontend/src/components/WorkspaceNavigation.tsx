@@ -7,10 +7,11 @@ import { readLastView, saveLastView } from '@/lib/workspaceNavigation';
 
 type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
 type Workspace = { id: string; name: string; members: { role: Role }[] };
-type Project = { id: string; key: string; name: string; role: Role };
+type Project = { id: string; key: string; name: string; role: Role; reviewerCanApprove: boolean };
 
 const NavigationContext = createContext<{
     workspace?: Workspace;
+    userId: string;
     workspaces: Workspace[];
     projects: Project[];
     isLoading: boolean;
@@ -82,7 +83,7 @@ export function WorkspaceNavigation({ children }: { children: React.ReactNode })
     }, [pathname, projects, userId, workspace]);
 
     return <NavigationContext.Provider value={{
-        workspace, workspaces, projects, isLoading, refreshProjects,
+        workspace, userId, workspaces, projects, isLoading, refreshProjects,
         canCreateProject: role === 'OWNER' || role === 'ADMIN',
     }}>{children}</NavigationContext.Provider>;
 }

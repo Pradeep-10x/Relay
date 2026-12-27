@@ -23,6 +23,7 @@ model User {
   activities          IssueActivity[]
   IssuesReported      Issue[]           @relation("IssueReporter")
   IssuesAssigned      Issue[]           @relation("IssueAssignee")
+  IssuesReviewed      Issue[]           @relation("IssueReviewer")
   issueComments       IssueComment[]
   notifications       Notification[]
 }
@@ -88,6 +89,7 @@ model Project {
   name             String
   key              String               @unique
   issueCounter     Int                  @default(0)
+  reviewerCanApprove Boolean             @default(false)
   workspaceId      String
   workspace        Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members          ProjectMember[]
@@ -133,6 +135,7 @@ model Issue {
   projectId         String
   reporterId        String
   assigneeId        String?
+  reviewerId        String?
   stateId           String
   dueDate           DateTime?
   isOverdueNotified Boolean           @default(false)
@@ -142,6 +145,7 @@ model Issue {
   project           Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   reporter          User              @relation("IssueReporter", fields: [reporterId], references: [id])
   assignee          User?             @relation("IssueAssignee", fields: [assigneeId], references: [id])
+  reviewer          User?             @relation("IssueReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   state             WorkflowState     @relation(fields: [stateId], references: [id])
   blocking          IssueDependency[] @relation("Blocker")
   blockedBy         IssueDependency[] @relation("Blocked")
@@ -151,6 +155,7 @@ model Issue {
 
   @@index([projectId])
   @@index([assigneeId])
+  @@index([reviewerId])
   @@index([stateId])
   @@index([dueDate])
   // Board/analytics queries almost always filter by project AND isDeleted.
@@ -249,6 +254,8 @@ enum NotificationType {
   MENTION
   ISSUE_ASSIGNED
   ISSUE_OVERDUE
+  REVIEW_REQUESTED
+  REVIEW_CHANGES_REQUESTED
 }
 
 model ProjectBoard {

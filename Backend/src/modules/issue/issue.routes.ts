@@ -3,6 +3,7 @@ import {
   createIssue,
   selfAssignIssue,
   updateIssueState,
+  reviewIssue,
   updateIssue,
 
   addDependency,
@@ -135,6 +136,8 @@ router.patch(
  *       200:
  *         description: Issue updated
  */
+router.patch("/issues/:issueId/review", authMiddleware, reviewIssue);
+
 router.patch("/issues/:issueId", authMiddleware, updateIssue);
 
 

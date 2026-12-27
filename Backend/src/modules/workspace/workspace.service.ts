@@ -233,6 +233,14 @@ export const deleteWorkspaceMemberService = async (
       });
     }
 
+    await tx.issue.updateMany({
+      where: { assigneeId: targetUserId, project: { workspaceId } },
+      data: { assigneeId: null, version: { increment: 1 } },
+    });
+    await tx.issue.updateMany({
+      where: { reviewerId: targetUserId, project: { workspaceId } },
+      data: { reviewerId: null, version: { increment: 1 } },
+    });
     await tx.projectMember.deleteMany({ where: { userId: targetUserId, project: { workspaceId } } });
     await tx.workspaceInvite.deleteMany({ where: { workspaceId, createdBy: targetUserId } });
     return tx.workspaceMember.delete({ where: { id: target.id } });

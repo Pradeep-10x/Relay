@@ -25,6 +25,7 @@ export const addDependencySchema = z.object({
 });
 
 export const updateIssueSchema = z.object({
+  reviewerId: z.string().min(1).nullable().optional(),
   version: z.number().int().positive().optional(),
   title: z.string().min(1, "Title is required").max(100).optional(),
   description: z.string().optional(),
@@ -32,3 +33,9 @@ export const updateIssueSchema = z.object({
   assigneeId: z.string().optional().nullable(),
   dueDate: z.string().datetime().optional().nullable(),
 });
+
+
+export const reviewIssueSchema = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("approve"), version: z.number().int().positive() }),
+  z.object({ decision: z.literal("request_changes"), version: z.number().int().positive(), reason: z.string().trim().min(1).max(2000) }),
+]);

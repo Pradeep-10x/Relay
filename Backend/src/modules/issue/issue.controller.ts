@@ -11,7 +11,7 @@ import {
   getProjectAnalyticsService,
   getIssueByIdService
 } from "./issue.services.js";
-import { issueParamsSchema, createIssueSchema, updateIssueStateSchema, updateIssueSchema, addDependencySchema } from "./issue.schema.js";
+import { issueParamsSchema, createIssueSchema, updateIssueStateSchema, updateIssueSchema, reviewIssueSchema, addDependencySchema } from "./issue.schema.js";
 import { IssuePriority } from "@prisma/client";
 
 export const createIssue = async (req: Request, res: Response) => {
@@ -94,13 +94,14 @@ export const getIssueActivity = async (req: Request, res: Response) => {
 
 export const updateIssue = async (req: Request, res: Response) => {
   const { issueId } = issueParamsSchema.parse(req.params);
-  const { title, description, priority, assigneeId, dueDate, version } = updateIssueSchema.parse(req.body);
+  const { title, description, priority, assigneeId, dueDate, reviewerId, version } = updateIssueSchema.parse(req.body);
 
   const updateData: any = {};
   if (title !== undefined) updateData.title = title;
   if (description !== undefined) updateData.description = description;
   if (priority !== undefined) updateData.priority = priority as IssuePriority;
   if (assigneeId !== undefined) updateData.assigneeId = assigneeId;
+  if (reviewerId !== undefined) updateData.reviewerId = reviewerId;
   if (dueDate !== undefined) updateData.dueDate = dueDate ? new Date(dueDate) : null;
 
    const updatedIssue = await updateIssueService(
@@ -134,4 +135,10 @@ export const getIssueById = async (req: Request, res: Response) => {
   const issue = await getIssueByIdService(issueId as string, req.user!.id);
 
   res.json(issue);
+};
+
+export const reviewIssue = async (req: Request, res: Response) => {
+  const { issueId } = issueParamsSchema.parse(req.params);
+  const review = reviewIssueSchema.parse(req.body);
+  res.json(await updateIssueStateService(issueId!, req.user!.id, null, undefined, review.version, review));
 };

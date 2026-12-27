@@ -1,26 +1,32 @@
 
 import { prisma } from "../../lib/prisma.js";
-import { NotificationType } from "@prisma/client";
+import type { Notification, Prisma, NotificationType } from "@prisma/client";
 import { getIo } from "../../lib/socket.js";
 
-export const createNotificationService = async (
-  userId : string,
-  type : NotificationType,
-  issueId? : string,
-  commentId? : string) => {
-  const notification = await prisma.notification.create({
-    data: {
-      userId,
-      type,
-      issueId: issueId ?? null,
-      commentId: commentId ?? null,
-    },
-  });
+export function storeNotification(
+  db: Prisma.TransactionClient,
+  userId: string,
+  type: NotificationType,
+  issueId?: string,
+  commentId?: string,
+) {
+  return db.notification.create({ data: { userId, type, issueId: issueId ?? null, commentId: commentId ?? null } });
+}
 
-  const io = getIo();
-  io.to(userId).emit("notification", notification);
+export function emitNotification(notification: Notification) {
+  getIo().to(notification.userId).emit("notification", { id: notification.id });
+}
+
+export async function createNotificationService(
+  userId: string,
+  type: NotificationType,
+  issueId?: string,
+  commentId?: string,
+) {
+  const notification = await storeNotification(prisma, userId, type, issueId, commentId);
+  emitNotification(notification);
   return notification;
-};
+}
 
 export const getUserNotificationsService = async (
   userId : string,

@@ -1,10 +1,10 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
-import { IssuePriority } from "@prisma/client";
-import { createNotificationService } from "../notification/notification.services.js";
+import { IssuePriority, type Notification } from "@prisma/client";
+import { emitNotification, storeNotification } from "../notification/notification.services.js";
 import { emitProjectChange } from "../../lib/socket.js";
 import { lockWorkspace } from "../../lib/workspaceLock.js";
-import { canMoveIssue, nextIssuePosition, positionBefore } from "./issueWorkflow.js";
+import { canApproveReview, canMoveIssue, nextIssuePosition, positionBefore } from "./issueWorkflow.js";
 import { getCache, setCache , deleteCache } from "../../utils/cache.js";
 export async function publishIssueChange(projectId: string, issueId: string) {
   await deleteCache(`analytics:${projectId}`);
@@ -20,7 +20,7 @@ export const createIssueService = async (
   assigneeId?: string,
   dueDate?: Date
 ) => {
-  const issue = await prisma.$transaction(async (tx) => {
+  const { issue, notification } = await prisma.$transaction(async (tx) => {
     const project = await tx.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } });
     if (!project) throw new ApiError(404, "Project not found");
     await lockWorkspace(tx, project.workspaceId);
@@ -88,12 +88,13 @@ export const createIssueService = async (
         position: await nextIssuePosition(tx, projectId, openState.id),
       },
     });
-    return issue;
+    const notification = assigneeId && assigneeId !== userId
+      ? await storeNotification(tx, assigneeId, "ISSUE_ASSIGNED", issue.id)
+      : null;
+    return { issue, notification };
   });
+  if (notification) emitNotification(notification);
   await publishIssueChange(projectId, issue.id);
-  if (assigneeId && assigneeId !== userId) {
-    await createNotificationService(assigneeId, "ISSUE_ASSIGNED", issue.id);
-  }
   return issue;
 };
 
@@ -102,6 +103,12 @@ export const selfAssignIssueService = async (
   userId: string
 ) => {
   const projectId = await prisma.$transaction(async (tx) => {
+    const scope = await tx.issue.findFirst({
+      where: { id: issueId, isDeleted: false },
+      select: { project: { select: { workspaceId: true } } },
+    });
+    if (!scope) throw new ApiError(404, "Issue not found");
+    await lockWorkspace(tx, scope.project.workspaceId);
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true, assigneeId: true, version: true },
@@ -159,9 +166,10 @@ export const selfAssignIssueService = async (
 export const updateIssueStateService = async (
   issueId: string,
   userId: string,
-  targetStateId: string,
+  targetStateId: string | null,
   beforeIssueId?: string | null,
   expectedVersion?: number,
+  review?: { decision: "approve" } | { decision: "request_changes"; reason: string },
 ) => {
   const result = await prisma.$transaction(async tx => {
     const workspace = await tx.issue.findFirst({
@@ -170,7 +178,10 @@ export const updateIssueStateService = async (
     });
     if (!workspace) throw new ApiError(404, "Issue not found");
     await lockWorkspace(tx, workspace.project.workspaceId);
-    const issue = await tx.issue.findUniqueOrThrow({ where: { id: issueId } });
+    const issue = await tx.issue.findUniqueOrThrow({
+      where: { id: issueId },
+      include: { state: { select: { name: true } }, project: { select: { reviewerCanApprove: true } } },
+    });
     const membership = await tx.projectMember.findUnique({
       where: { userId_projectId: { userId, projectId: issue.projectId } },
     });
@@ -178,44 +189,72 @@ export const updateIssueStateService = async (
     if (expectedVersion !== undefined && expectedVersion !== issue.version) {
       throw new ApiError(409, "This issue changed. Reload and try again.");
     }
+    const designated = issue.reviewerId === userId;
+    const inReview = issue.state.name === "REVIEW";
+    const privileged = membership.role === "OWNER" || membership.role === "ADMIN";
+    const canApprove = canApproveReview(membership.role, designated, issue.project.reviewerCanApprove);
+    if (review) {
+      if (!inReview) throw new ApiError(409, "This issue is no longer in Review.");
+      if (review.decision === "approve" ? !canApprove : !privileged && !designated) {
+        throw new ApiError(403, "You are not allowed to make this review decision.");
+      }
+    }
     const state = await tx.workflowState.findFirst({
-      where: { id: targetStateId, projectId: issue.projectId },
+      where: {
+        projectId: issue.projectId,
+        ...(review ? { name: review.decision === "approve" ? "DONE" : "IN_PROGRESS" } : { id: targetStateId! }),
+      },
     });
     if (!state) throw new ApiError(404, "Target state not found");
 
-    const stateChanged = issue.stateId !== targetStateId;
-    if (!stateChanged && beforeIssueId === undefined) return issue;
+    const stateChanged = issue.stateId !== state.id;
+    if (!stateChanged && beforeIssueId === undefined) return { updated: issue, notification: null };
     if (stateChanged) {
       const transitions = await tx.workflowTransition.findMany({
         where: { projectId: issue.projectId, fromStateId: issue.stateId },
       });
-      if (!canMoveIssue(transitions, membership.role, issue.stateId, targetStateId)) {
-        throw new ApiError(403, state.name === "DONE" ? "An owner or admin must approve this issue." : "Your project role cannot move this issue there.");
+      if (!review && !(inReview && state.name === "DONE" && canApprove) &&
+        !canMoveIssue(transitions, membership.role, issue.stateId, state.id)) {
+        throw new ApiError(403, state.name === "DONE" ? "An authorized reviewer must approve this issue." : "Your project role cannot move this issue there.");
       }
       if (state.name === "DONE") {
         const dependency = await tx.issueDependency.findFirst({
-          where: { blockedId: issue.id, blocker: { stateId: { not: targetStateId }, isDeleted: false } },
+          where: { blockedId: issue.id, blocker: { stateId: { not: state.id }, isDeleted: false } },
           select: { blocker: { select: { key: true } } },
         });
         if (dependency) throw new ApiError(409, `Resolve ${dependency.blocker.key} before moving this issue to Done.`);
       }
     }
-    const position = await positionBefore(tx, issue.projectId, targetStateId, issueId, beforeIssueId);
+    const position = await positionBefore(tx, issue.projectId, state.id, issueId, beforeIssueId);
     const result = await tx.issue.updateMany({
       where: { id: issueId, version: issue.version },
-      data: { stateId: targetStateId, position, version: { increment: 1 } },
+      data: { stateId: state.id, position, version: { increment: 1 } },
     });
     if (!result.count) throw new ApiError(409, "This issue changed. Reload and try again.");
 
+    let notification: Notification | null = null;
     if (stateChanged) {
+      const field = review?.decision === "request_changes" ? "review_changes_requested"
+        : inReview && state.name === "DONE" ? "review_approved" : "state";
       await tx.issueActivity.create({
-        data: { issueId, userId, field: "state", fromValue: issue.stateId, toValue: targetStateId },
+        data: { issueId, userId, field, fromValue: issue.stateId, toValue: state.id },
       });
+      if (state.name === "REVIEW" && issue.reviewerId && issue.reviewerId !== userId) {
+        notification = await storeNotification(tx, issue.reviewerId, "REVIEW_REQUESTED", issueId);
+      }
+      if (review?.decision === "request_changes") {
+        const comment = await tx.issueComment.create({ data: { issueId, userId, content: review.reason } });
+        if (issue.assigneeId && issue.assigneeId !== userId) {
+          notification = await storeNotification(tx, issue.assigneeId, "REVIEW_CHANGES_REQUESTED", issueId, comment.id);
+        }
+      }
     }
-    return tx.issue.findUniqueOrThrow({ where: { id: issueId } });
+    const updated = await tx.issue.findUniqueOrThrow({ where: { id: issueId } });
+    return { updated, notification };
   });
-  await publishIssueChange(result.projectId, issueId);
-  return result;
+  if (result.notification) emitNotification(result.notification);
+  await publishIssueChange(result.updated.projectId, issueId);
+  return result.updated;
 };
 
 export const addIssueDependencyService = async (
@@ -397,15 +436,19 @@ export const updateIssueService = async (
     description?: string;
     priority?: IssuePriority;
     assigneeId?: string | null;
+    reviewerId?: string | null;
     dueDate?: Date | null;
   },
   expectedVersion?: number,
 ) => {
   const result = await prisma.$transaction(async (tx) => {
 
-    const issue = await tx.issue.findUnique({
-      where: { id: issueId },
+    const workspace = await tx.issue.findFirst({
+      where: { id: issueId, isDeleted: false },
+      select: { project: { select: { workspaceId: true } } },
     });
+    if (workspace) await lockWorkspace(tx, workspace.project.workspaceId);
+    const issue = await tx.issue.findFirst({ where: { id: issueId, isDeleted: false }, include: { state: true } });
 
     if (!issue) {
       throw new ApiError(404, "Issue not found");
@@ -446,7 +489,7 @@ export const updateIssueService = async (
       throw new ApiError(409, "This issue changed while you were editing. Reload its details and try again.");
     }
 
-    let notifyAssignee: string | null = null;
+    const notifications: Notification[] = [];
     const activities = [];
 
     if (data.title && data.title !== issue.title) {
@@ -480,7 +523,19 @@ export const updateIssueService = async (
         toValue: data.assigneeId ?? null,
       });
 
-      if (data.assigneeId !== userId) notifyAssignee = data.assigneeId;
+      if (data.assigneeId && data.assigneeId !== userId) {
+        notifications.push(await storeNotification(tx, data.assigneeId, "ISSUE_ASSIGNED", issueId));
+      }
+    }
+
+    if (data.reviewerId !== undefined && data.reviewerId !== issue.reviewerId) {
+      if (data.reviewerId && !(await tx.projectMember.findUnique({
+        where: { userId_projectId: { userId: data.reviewerId, projectId: issue.projectId } },
+      }))) throw new ApiError(400, "Reviewer must be a project member");
+      activities.push({ field: "reviewer", fromValue: issue.reviewerId, toValue: data.reviewerId });
+      if (issue.state.name === "REVIEW" && data.reviewerId && data.reviewerId !== userId) {
+        notifications.push(await storeNotification(tx, data.reviewerId, "REVIEW_REQUESTED", issueId));
+      }
     }
 
     if (data.dueDate !== undefined) {
@@ -519,10 +574,10 @@ export const updateIssueService = async (
         })),
       });
     }
-    return { projectId: issue.projectId, updated, notifyAssignee };
+    return { projectId: issue.projectId, updated, notifications };
   });
   await publishIssueChange(result.projectId, issueId);
-  if (result.notifyAssignee) await createNotificationService(result.notifyAssignee, "ISSUE_ASSIGNED", issueId);
+  result.notifications.forEach(emitNotification);
   return result.updated;
 };
 
@@ -700,13 +755,14 @@ export const getUserIssuesService = async (
 
 export const getIssueByIdService = async (issueId: string, userId: string) => {
   const issue = await prisma.issue.findUnique({
-    where: { id: issueId },
+    where: { id: issueId, isDeleted: false },
     include: {
       assignee: { select: { id: true, name: true, avatar: true } },
+      reviewer: { select: { id: true, name: true } },
       reporter: { select: { id: true, name: true, avatar: true } },
       state: true,
       project: { select: {
-        id: true, key: true, name: true, workspaceId: true,
+        id: true, key: true, name: true, workspaceId: true, reviewerCanApprove: true,
         WorkflowStates: { orderBy: { order: "asc" }, select: { id: true, name: true } },
       } },
       blocking: { include: { blocked: { select: { id: true, key: true, title: true, state: true } } } },
@@ -735,5 +791,5 @@ export const getIssueByIdService = async (issueId: string, userId: string) => {
     throw new ApiError(403, "Not a project member");
   }
   
-  return issue;
+  return { ...issue, viewerRole: membership.role };
 };

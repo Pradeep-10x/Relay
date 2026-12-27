@@ -3,6 +3,10 @@ import { ApiError } from "../../utils/ApiError.js";
 
 type Transition = { fromStateId: string; toStateId: string; allowedRoles: ProjectRole };
 
+export function canApproveReview(role: ProjectRole, designated: boolean, reviewerCanApprove: boolean) {
+  return role === "OWNER" || role === "ADMIN" || (designated && reviewerCanApprove);
+}
+
 export function canMoveIssue(transitions: Transition[], role: ProjectRole, from: string, to: string) {
   return from === to || role === "OWNER" || role === "ADMIN" ||
     transitions.some(transition => transition.fromStateId === from && transition.toStateId === to && transition.allowedRoles === role);

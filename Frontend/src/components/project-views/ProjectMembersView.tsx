@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useProjects } from '@/hooks/useProjects';
+import { useToast } from '@/components/providers';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { Shield, User, HardHat, Mail, X, Check, AlertCircle } from 'lucide-react';
 import { format } from 'date-fns';
@@ -6,6 +8,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '@/lib/api';
 
 export function ProjectMembersView({ projectId }: { projectId: string }) {
+    const { projects, refreshProjects } = useProjects();
+    const project = projects.find(item => item.id === projectId);
+    const [savingPolicy, setSavingPolicy] = useState(false);
+    const notify = useToast();
     const { members, isLoading, error, refresh } = useProjectMembers(projectId);
     const [isAdding, setIsAdding] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
@@ -48,6 +54,27 @@ export function ProjectMembersView({ projectId }: { projectId: string }) {
     if (isLoading) {
         return (
             <div className="flex-1 w-full max-w-5xl mx-auto p-6 space-y-6 animate-pulse mt-4">
+            {project && (project.role === 'OWNER' || project.role === 'ADMIN') && <label className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3 text-sm">
+                <span className="font-medium">Who can approve issues</span>
+                <select value={String(project.reviewerCanApprove)} disabled={savingPolicy} className="rounded border bg-white p-2"
+                    onChange={async event => {
+                        const reviewerCanApprove = event.target.value === 'true';
+                        setSavingPolicy(true);
+                        try {
+                            const response = await apiFetch(`/api/v1/project/${projectId}/review-policy`, {
+                                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ reviewerCanApprove }),
+                            });
+                            if (!response.ok) throw new Error();
+                            await refreshProjects();
+                        } catch { notify({ type: 'error', text: 'Couldn’t save the review policy.' }); }
+                        finally { setSavingPolicy(false); }
+                    }}>
+                    <option value="false">Project owners and admins</option>
+                    <option value="true">Owners, admins and assigned reviewers</option>
+                </select>
+            </label>}
+
                 <div className="flex justify-between items-end mb-6">
                     <div className="w-48 h-8 bg-zinc-200 dark:bg-zinc-900 rounded-md" />
                     <div className="w-24 h-8 bg-zinc-200 dark:bg-zinc-900 rounded-md" />

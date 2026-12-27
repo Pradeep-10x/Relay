@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
-import { canMoveIssue } from "../issue/issueWorkflow.js";
+import { canApproveReview, canMoveIssue } from "../issue/issueWorkflow.js";
 
 export const getKanbanBoardService = async (projectId : string , userId : string) => {
 
@@ -23,6 +23,7 @@ export const getKanbanBoardService = async (projectId : string , userId : string
     orderBy: { order: "asc" }
   });
 
+  const policy = await prisma.project.findUnique({ where: { id: projectId }, select: { reviewerCanApprove: true } });
   const transitions = await prisma.workflowTransition.findMany({ where: { projectId } });
   const issues = await prisma.issue.findMany({
     orderBy: [{ position: "asc" }, { id: "asc" }],
@@ -73,7 +74,9 @@ export const getKanbanBoardService = async (projectId : string , userId : string
         columnList.push({
         ...issue,
         allowedStateIds: states.filter(target =>
-          canMoveIssue(transitions, membership.role, state.id, target.id) &&
+          (canMoveIssue(transitions, membership.role, state.id, target.id) ||
+            (state.name === "REVIEW" && target.name === "DONE" &&
+              canApproveReview(membership.role, issue.reviewerId === userId, !!policy?.reviewerCanApprove))) &&
           (target.name !== "DONE" || issue.blockedBy.length === 0 || target.id === state.id)
         ).map(target => target.id),
       });

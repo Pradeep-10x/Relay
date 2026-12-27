@@ -186,6 +186,12 @@ function NotificationCard({ notification, onMarkRead }: { notification: Notifica
     } else if (notification.type === 'ISSUE_OVERDUE') {
         mainText = <span><strong>{notification.issue?.title || 'An issue'}</strong> is overdue</span>;
         typeLabel = "OVERDUE";
+    } else if (notification.type === 'REVIEW_REQUESTED') {
+        mainText = <span>Ready for your review: <strong>{notification.issue?.title || 'an issue'}</strong></span>;
+        typeLabel = "REVIEW";
+    } else if (notification.type === 'REVIEW_CHANGES_REQUESTED') {
+        mainText = <span>Changes requested on <strong>{notification.issue?.title || 'an issue'}</strong></span>;
+        typeLabel = "REVIEW";
     } else if (notification.type === 'STATUS_CHANGE') {
         icon = <Check size={18} className="text-zinc-900 dark:text-zinc-100" />;
         mainText = <span>Issue <strong>{notification.issue?.title || 'an issue'}</strong> changed status</span>;

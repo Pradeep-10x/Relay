@@ -153,7 +153,7 @@ export async function getProjectSummaries(userId: string, workspaceId: string) {
   const projects = await prisma.project.findMany({
     where: { workspaceId, members: { some: { userId } } },
     select: {
-      id: true, name: true, key: true,
+      id: true, name: true, key: true, reviewerCanApprove: true,
       members: { where: { userId }, select: { role: true } },
     },
     orderBy: { name: "asc" },
@@ -299,3 +299,17 @@ export const getProjectMembersService = async (userId: string, projectId: string
     orderBy: { role: 'asc' }, // usually puts OWNER first
   });
 };
+export async function setProjectReviewPolicy(projectId: string, userId: string, reviewerCanApprove: boolean) {
+  return prisma.$transaction(async tx => {
+    const project = await tx.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } });
+    if (!project) throw new ApiError(404, "Project not found");
+    await lockWorkspace(tx, project.workspaceId);
+    const membership = await tx.projectMember.findUnique({
+      where: { userId_projectId: { userId, projectId } },
+    });
+    if (membership?.role !== "OWNER" && membership?.role !== "ADMIN") {
+      throw new ApiError(403, "Only a project owner or admin can change review settings");
+    }
+    return tx.project.update({ where: { id: projectId }, data: { reviewerCanApprove }, select: { reviewerCanApprove: true } });
+  });
+}

@@ -56,6 +56,9 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     // Description
     const [isEditingDesc, setIsEditingDesc] = useState(false);
     const [editDescription, setEditDescription] = useState('');
+    const [feedback, setFeedback] = useState('');
+    const [requestingChanges, setRequestingChanges] = useState(false);
+    const [reviewSaving, setReviewSaving] = useState(false);
     const [draftVersion, setDraftVersion] = useState<number | null>(null);
     const issueReads = useRef(0);
 
@@ -187,6 +190,29 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
             } catch (err) { reportError(err); }
         }
     };
+
+    const privileged = issue?.viewerRole === 'OWNER' || issue?.viewerRole === 'ADMIN';
+    const designated = !!user?.id && user.id === issue?.reviewerId;
+    const canApprove = privileged || (designated && issue?.project?.reviewerCanApprove);
+    const canEditReview = privileged || (!!user?.id && user.id === issue?.assigneeId);
+
+    async function recordReview(decision: 'approve' | 'request_changes') {
+        if (reviewSaving) return;
+        setReviewSaving(true);
+        try {
+            await request(`/api/v1/issues/${issueId}/review`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ decision, reason: feedback.trim(), version: issue.version }),
+            });
+            setRequestingChanges(false);
+            setFeedback('');
+        } catch (failure) { reportError(failure); }
+        finally {
+            await fetchIssue();
+            setReviewSaving(false);
+        }
+    }
 
     // Dependencies
     const openDepPicker = async () => {
@@ -430,7 +456,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                     </div>
                                                     <div>
                                                         <p className="text-[13px] text-zinc-600">
-                                                            <span className="font-semibold text-zinc-900">{act.user?.name}</span> changed <span className="text-zinc-500">{act.field.replace(/_/g, ' ')}</span>
+                                                            <span className="font-semibold text-zinc-900">{act.user?.name}</span> {act.field === 'review_approved' ? 'approved this issue' : act.field === 'review_changes_requested' ? 'requested changes' : <span className="text-zinc-500">changed {act.field.replace(/_/g, ' ')}</span>}
                                                         </p>
                                                         <p className="text-[11px] text-zinc-400 mt-0.5">{formatDistanceToNow(new Date(act.createdAt), { addSuffix: true })}</p>
                                                     </div>
@@ -507,6 +533,37 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                     await fetchIssue();
                                                 } catch (error) { reportError(error); }
                                             }} className="w-full rounded border border-zinc-200 p-2 text-sm" />
+                                    </Field>
+
+                                    <Field label="Reviewer">
+                                        <select aria-label="Reviewer" value={issue.reviewerId ?? ''} disabled={!canEditReview}
+                                            onChange={async event => {
+                                                try {
+                                                    await request(`/api/v1/issues/${issueId}`, {
+                                                        method: 'PATCH',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ reviewerId: event.target.value || null, version: issue.version }),
+                                                    });
+                                                } catch (failure) { reportError(failure); }
+                                                finally { await fetchIssue(); }
+                                            }} className="w-full rounded border border-zinc-200 p-2 text-sm">
+                                            <option value="">Unassigned</option>
+                                            {members.map(member => <option key={member.userId} value={member.userId}>{member.user.name}</option>)}
+                                        </select>
+                                        {issue.state?.name === 'REVIEW' && <>
+                                            <p className="text-xs text-zinc-600">{issue.reviewer?.name ? `Awaiting review from ${issue.reviewer.name}.` : 'Assign a reviewer to give this handoff an owner.'}</p>
+                                            {!issue.project?.reviewerCanApprove && <p className="text-xs text-zinc-600">A project owner or admin approves completion.</p>}
+                                            <div className="flex flex-wrap gap-2">
+                                                {canApprove && <button disabled={reviewSaving} type="button" onClick={() => void recordReview('approve')} className="rounded bg-zinc-900 px-2 py-1.5 text-xs text-white">Approve</button>}
+                                                {(privileged || designated) && <button disabled={reviewSaving} type="button" onClick={() => setRequestingChanges(value => !value)} className="rounded border px-2 py-1.5 text-xs">Request changes</button>}
+                                            </div>
+                                            {requestingChanges && <form onSubmit={event => { event.preventDefault(); void recordReview('request_changes'); }} className="space-y-2">
+                                                <label className="grid gap-1 text-xs">What should change?
+                                                    <textarea value={feedback} onChange={event => setFeedback(event.target.value)} required maxLength={2000} className="min-h-20 rounded border p-2" />
+                                                </label>
+                                                <button type="submit" disabled={reviewSaving || !feedback.trim()} className="text-xs font-semibold underline">Send feedback</button>
+                                            </form>}
+                                        </>}
                                     </Field>
 
                                     {/* Reporter */}

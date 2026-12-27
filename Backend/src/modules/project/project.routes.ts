@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { setProjectReviewPolicy } from "./project.service.js";
 import { Router } from "express";
 import { authMiddleware } from "../../middleware/auth.middleware.js";
 import { createProject, listProjectSummaries, getWorkspaceProjects, deleteProject, addProjectMember, getProjectMembers } from "./project.controller.js";
@@ -86,6 +88,11 @@ router.get("/:workspaceId", authMiddleware, getWorkspaceProjects);
  *       200:
  *         description: Project deleted
  */
+router.patch("/:projectId/review-policy", authMiddleware, async (req, res) => {
+  const { reviewerCanApprove } = z.object({ reviewerCanApprove: z.boolean() }).parse(req.body);
+  res.json(await setProjectReviewPolicy(String(req.params.projectId), req.user!.id, reviewerCanApprove));
+});
+
 router.delete("/:projectId/delete", authMiddleware, deleteProject);
 
 /**
