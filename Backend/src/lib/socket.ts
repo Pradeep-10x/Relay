@@ -1,143 +1,101 @@
-import {Server} from "socket.io";
- let io : Server;
- import { duplicateRedisClient, redis } from "./redis.js";
- import { logger } from "./logger.js";
- import { prisma } from "./prisma.js";
- import { createAdapter } from "@socket.io/redis-adapter";
- import { saveStrokeService } from "../modules/board/board.services.js";
- import { verifyAccessToken } from "../utils/jwt.js";
+import type { Server as HttpServer } from "node:http";
+import { Server } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { duplicateRedisClient, redis } from "./redis.js";
+import { logger } from "./logger.js";
+import { prisma } from "./prisma.js";
+import { verifyAccessToken } from "../utils/jwt.js";
 
- const parseSocketOrigins = () => {
-   const raw = process.env.SOCKET_CORS_ORIGIN || process.env.CLIENT_ORIGIN;
-   if (!raw) return "*" as const;
-   return raw.split(",").map((o) => o.trim()).filter(Boolean);
- };
+let io: Server | undefined;
 
- export const initSocket = (server : any) => {
-  io = new Server(server, {
-    cors: {
-      origin: parseSocketOrigins(),
-      credentials: true,
-    },
-  });
+const projectRoom = (id: string) => `project-${id}`;
 
-  io.use(async (socket, next) => {
+export function initSocket(server: HttpServer) {
+  const origin = (process.env.SOCKET_CORS_ORIGIN || process.env.CLIENT_ORIGIN || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const sockets = new Server(server, { cors: { origin, credentials: true } });
+  io = sockets;
+
+  sockets.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
       if (typeof token !== "string") return next(new Error("Unauthorized"));
-      const { sub } = verifyAccessToken(token) as { sub?: string };
+      const { sub, exp } = verifyAccessToken(token) as { sub?: string; exp?: number };
       const user = sub ? await prisma.user.findUnique({
         where: { id: sub, deletedAt: null },
         select: { id: true },
       }) : null;
-      if (!user) return next(new Error("Unauthorized"));
+      if (!user || !exp) return next(new Error("Unauthorized"));
       socket.data.userId = user.id;
+      socket.data.expiresAt = exp * 1000;
       next();
     } catch {
       next(new Error("Unauthorized"));
     }
   });
 
-  // Try Redis adapter. If Redis is unavailable, sockets still work in single-node mode.
   void (async () => {
-    const pubClient = duplicateRedisClient(redis, "socket-pub", {
-      lazyConnect: true,
-    });
-    const subClient = duplicateRedisClient(pubClient, "socket-sub", {
-      lazyConnect: true,
-    });
-
+    const pub = duplicateRedisClient(redis, "socket-pub", { lazyConnect: true });
+    const sub = duplicateRedisClient(pub, "socket-sub", { lazyConnect: true });
     try {
-      await Promise.all([pubClient.connect(), subClient.connect()]);
-      io.adapter(createAdapter(pubClient, subClient));
-      logger.info("Socket.IO Redis adapter initialized");
-    } catch (err) {
-      logger.warn({ err }, "Socket.IO Redis adapter failed, running in single-node mode");
-      pubClient.disconnect();
-      subClient.disconnect();
+      await Promise.all([pub.connect(), sub.connect()]);
+      sockets.adapter(createAdapter(pub, sub));
+    } catch (error) {
+      logger.warn({ err: error }, "Socket adapter unavailable");
+      pub.disconnect();
+      sub.disconnect();
     }
   })();
-  io.on("connection", (socket) => {
-    const authedUserId: string | undefined = socket.data.userId;
-    // Join a private room so notifications can be delivered to this user.
-    if (authedUserId) {
-      socket.join(authedUserId);
-    }
-    // Track which project rooms this socket has been authorised into, so
-    // board-mutating events can be verified without a DB hit per stroke.
-    const joinedProjects = new Set<string>();
-    socket.data.joinedProjects = joinedProjects;
 
-    logger.info({ id: socket.id, userId: authedUserId }, "Socket connected");
+  sockets.on("connection", socket => {
+    void socket.join(socket.data.userId);
+    const timer = setTimeout(() => socket.disconnect(), Math.max(0, socket.data.expiresAt - Date.now()));
+    socket.on("disconnect", () => clearTimeout(timer));
+    let generation = 0;
+    let room: string | undefined;
 
-    socket.on("joinProjectBoard", async (projectId: string) => {
-      const effectiveUserId = authedUserId;
-      if (!effectiveUserId || !projectId) {
-        socket.emit("error", { message: "Missing user or project id" });
-        return;
-      }
-
-      const membership = await prisma.projectMember.findUnique({
-        where: {
-          userId_projectId: {
-            userId: effectiveUserId,
-            projectId,
+    socket.on("watchProject", async (projectId: string, reply?: (ok: boolean) => void) => {
+      const ack = typeof reply === "function" ? reply : () => {};
+      const request = ++generation;
+      if (room) await socket.leave(room);
+      room = undefined;
+      if (typeof projectId !== "string" || projectId.length > 128) return ack(false);
+      try {
+        const membership = await prisma.projectMember.findFirst({
+          where: {
+            projectId, userId: socket.data.userId,
+            project: { workspace: { members: { some: { userId: socket.data.userId } } } },
           },
-        },
-      });
-      if(!membership) {
-        socket.emit("error", { message: "User is not a member of this project" });
-        return;
-      }
-      joinedProjects.add(projectId);
-      socket.join(`project-${projectId}`);
-      logger.info({ projectId }, "joined project board");
-    });
-
-    socket.on("drawStroke", async ({projectId, stroke}) => {
-      if (!projectId || !joinedProjects.has(projectId)) {
-        socket.emit("error", { message: "Join the project board before drawing" });
-        return;
-      }
-      try {
-        await saveStrokeService(projectId, stroke);
-        socket.to(`project-${projectId}`).emit("drawStroke", stroke);
-      } catch (err) {
-        logger.error({ err, projectId }, "Failed to persist stroke");
-        socket.emit("error", { message: "Failed to save stroke" });
-      }
-    });
-
-    socket.on("clearBoard", async ({projectId}) => {
-      if (!projectId || !joinedProjects.has(projectId)) {
-        socket.emit("error", { message: "Join the project board before clearing" });
-        return;
-      }
-      try {
-        await prisma.projectBoard.update({
-            where: { projectId },
-            data: { strokes: [] },
+          select: { userId: true },
         });
-        socket.to(`project-${projectId}`).emit("clearBoard");
-      } catch (err) {
-        logger.error({ err, projectId }, "Failed to clear board");
-        socket.emit("error", { message: "Failed to clear board" });
+        if (!membership || !socket.connected || request !== generation) return ack(false);
+        room = projectRoom(projectId);
+        await socket.join(room);
+        ack(true);
+      } catch (error) {
+        logger.warn({ err: error }, "Project subscription failed");
+        ack(false);
       }
     });
-
-    socket.on("disconnect", () => {
-      logger.info({ id: socket.id }, "Socket disconnected");
+    socket.on("unwatchProject", (projectId: string) => {
+      if (room === projectRoom(projectId)) {
+        ++generation;
+        void socket.leave(room);
+        room = undefined;
+      }
     });
   });
- };
+}
 
- export const getIo = () => {
-  if(!io) {
-    throw new Error("Socket not initialized");
-  }
+export function getIo() {
+  if (!io) throw new Error("Socket not initialized");
   return io;
- };
+}
 
 export function disconnectUserSockets(userId: string) {
   io?.in(userId).disconnectSockets(true);
+}
+
+export function emitProjectChange(event: "whiteboardChanged" | "issueChanged", projectId: string, issueId?: string) {
+  io?.to(projectRoom(projectId)).emit(event, { projectId, issueId });
 }

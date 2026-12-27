@@ -1,3 +1,4 @@
+import { Realtime } from '@/components/Realtime';
 import { WorkspaceNavigation } from '@/components/WorkspaceNavigation';
 import { Sidebar } from '@/components/Sidebar';
 import { Navbar } from '@/components/Navbar';
@@ -8,6 +9,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   return (
+    <Realtime>
     <WorkspaceNavigation>
     <div className="relay-shell flex h-dvh overflow-hidden">
       <Sidebar />
@@ -19,5 +21,6 @@ export default function MainLayout({
       </div>
     </div>
     </WorkspaceNavigation>
+    </Realtime>
   );
 }

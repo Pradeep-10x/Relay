@@ -1,14 +1,16 @@
 import { Router } from "express";
-import { getBoard } from "./board.controller.js";
 import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { getBoardService, updateBoard } from "./board.services.js";
+import { strokeSchema } from "./board.schema.js";
 
 const router = Router();
+const path = "/projects/:projectId/whiteboard";
 
 /**
  * @swagger
- * /projects/{projectId}/board:
+ * /projects/{projectId}/whiteboard:
  *   get:
- *     summary: Get project whiteboard
+ *     summary: Get saved whiteboard strokes
  *     tags: [Whiteboard]
  *     security:
  *       - bearerAuth: []
@@ -20,8 +22,17 @@ const router = Router();
  *           type: string
  *     responses:
  *       200:
- *         description: Whiteboard strokes retrieved
+ *         description: Whiteboard strokes
  */
-router.get("/projects/:projectId/board", authMiddleware, getBoard);
-
+router.get(path, authMiddleware, async (req, res) => {
+  res.json({ board: await getBoardService(String(req.params.projectId), req.user!.id) });
+});
+router.post(`${path}/strokes`, authMiddleware, async (req, res) => {
+  await updateBoard(String(req.params.projectId), req.user!.id, strokeSchema.parse(req.body));
+  res.sendStatus(204);
+});
+router.delete(path, authMiddleware, async (req, res) => {
+  await updateBoard(String(req.params.projectId), req.user!.id);
+  res.sendStatus(204);
+});
 export default router;
