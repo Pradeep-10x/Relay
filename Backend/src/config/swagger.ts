@@ -1,5 +1,4 @@
 import swaggerJsdoc from 'swagger-jsdoc';
-import { env } from './env.js';
 
 const options: swaggerJsdoc.Options = {
   definition: {
@@ -9,16 +8,7 @@ const options: swaggerJsdoc.Options = {
       version: '1.0.0',
       description: 'API documentation for Relay - a Jira-like project management backend.',
     },
-    servers: [
-      {
-        url: `http://localhost:${env?.PORT || 5000}/api/v1`,
-        description: 'Development server',
-      },
-      {
-        url: 'https://relay-2s1k.onrender.com/api/v1',
-        description: 'Production server',
-      },
-    ],
+    servers: [{ url: "/api/v1" }],
     components: {
       securitySchemes: {
         bearerAuth: {

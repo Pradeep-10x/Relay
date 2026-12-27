@@ -1,53 +1,70 @@
-name: Deploy Backend
-
+name: Relay
 on:
   push:
-    branches:
-      - master # since your repo is on master
+    branches: [master]
+    paths-ignore: ['Android/**']
+  pull_request:
+    paths-ignore: ['Android/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-
+    env:
+      COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml
+      RELAY_TAG: ${{ github.sha }}
     steps:
-      - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.0.3
+      - uses: actions/checkout@v4
+      - name: Build and smoke test with a fresh database
+        run: |
+          cp deploy/env.example .env
+          password=$(openssl rand -hex 32)
+          echo "POSTGRES_PASSWORD=$password" >> .env
+          echo "DATABASE_URL=postgresql://relay:$password@postgres:5432/relay" >> .env
+          echo "REDIS_URL=redis://redis:6379" >> .env
+          for key in JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
+            echo "$key=$(openssl rand -hex 32)" >> .env
+          done
+          docker compose build
+          docker compose up -d --wait postgres redis
+          bash deploy/start.sh
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        run: docker save relay-backend:$RELAY_TAG relay-frontend:$RELAY_TAG | gzip > images.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          command_timeout: 30m
-          script: |
-            set -e
-            echo "Starting deploy"
-            whoami
+          name: images
+          path: images.gz
+          retention-days: 1
 
-            cd /home/ubuntu/Relay/Backend
-
-            echo "Current directory:"
-            pwd
-
-            echo "Listing files:"
-            ls -la
-
-            echo "Pulling code..."
-            git pull origin master
-
-            echo "Installing deps..."
-            npm install
-            echo "Running prisma..."
-            npx prisma generate || true
-            npx prisma migrate deploy || true
-
-            echo "Building..."
-            npm run build || true
-
-            echo "PM2 status before:"
-            pm2 list
-
-            echo "Restarting app..."
-            pm2 reload my-app || pm2 start dist/index.js -i max --name my-app
-            echo "PM2 status after:"
-            pm2 list
-
-            echo "Deploy done"
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency: relay-production
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+      - name: Install tested images and migrate
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -dm700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          remote="$EC2_USER@$EC2_HOST"
+          ssh -i ~/.ssh/id_deploy "$remote" 'cd ~/relay && test -s .env && docker load' < images.gz
+          scp -i ~/.ssh/id_deploy compose.yaml deploy/start.sh "$remote:relay/"
+          ssh -i ~/.ssh/id_deploy "$remote" "cd ~/relay && RELAY_TAG=$GITHUB_SHA bash start.sh"
