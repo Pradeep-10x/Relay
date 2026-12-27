@@ -79,8 +79,17 @@ export function WorkspaceNavigation({ children }: { children: React.ReactNode })
                 // A later reconnect will recheck access.
             }
         };
+        const onDisconnect = (reason: string) => {
+            if (reason === 'io server disconnect') void refreshAccess();
+        };
         socket.on('connect', refreshAccess);
-        return () => { socket.off('connect', refreshAccess); };
+        socket.on('disconnect', onDisconnect);
+        window.addEventListener('online', refreshAccess);
+        return () => {
+            socket.off('connect', refreshAccess);
+            socket.off('disconnect', onDisconnect);
+            window.removeEventListener('online', refreshAccess);
+        };
     }, [socket, workspaceId]);
 
     const refreshProjects = useCallback(async () => {

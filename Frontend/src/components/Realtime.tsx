@@ -17,13 +17,13 @@ export function Realtime({ children }: { children: React.ReactNode }) {
         let active = true;
         let retrying = false;
 
-        async function reconnect() {
+        async function reconnect(force = false) {
             if (!active || retrying) return;
             retrying = true;
             try {
                 const previous = localStorage.getItem('accessToken');
                 if ((await apiFetch('/api/v1/auth/me')).ok && active && (
-                    previous !== localStorage.getItem('accessToken') || !client.active
+                    force || previous !== localStorage.getItem('accessToken') || !client.active
                 )) client.connect();
             } catch {
                 // The next browser focus or online event retries the session.
@@ -35,7 +35,7 @@ export function Realtime({ children }: { children: React.ReactNode }) {
             if (error.message === 'Unauthorized') void reconnect();
         });
         client.on('disconnect', reason => {
-            if (reason === 'io server disconnect') void reconnect();
+            if (reason === 'io server disconnect') void reconnect(true);
         });
         function onFocus() {
             if (!client.connected) void reconnect();

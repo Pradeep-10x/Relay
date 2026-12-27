@@ -26,6 +26,10 @@ export function useProjectEvents(
         };
         socket.on(event, handle);
         socket.on('connect', watch);
+        const onDisconnect = (reason: string) => {
+            if (reason === 'io server disconnect') onChange();
+        };
+        socket.on('disconnect', onDisconnect);
         const reload = () => onChange();
         window.addEventListener('online', reload);
         if (socket.connected) watch();
@@ -33,6 +37,7 @@ export function useProjectEvents(
             active = false;
             socket.off(event, handle);
             socket.off('connect', watch);
+            socket.off('disconnect', onDisconnect);
             window.removeEventListener('online', reload);
             const remaining = (watched.get(projectId) ?? 1) - 1;
             if (remaining) watched.set(projectId, remaining);
