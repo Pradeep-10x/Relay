@@ -2,8 +2,8 @@
 
 Use this guide for a fresh installation with up to 20 light users. Run local
 commands in Bash from the Relay repository root. Commands marked **EC2** run
-inside an SSH session. Replace example values throughout. Keep the current
-deployment changes in your checkout until the host and workflow are ready.
+inside an SSH session. Replace example values throughout. The default GHCR namespace is ghcr.io/pradeep-10x. Forks should set
+RELAY_REGISTRY in the EC2 .env to ghcr.io/ followed by the lowercase owner.
 
 ```text
 Browser ── HTTPS ──► Nginx on Ubuntu ─┬─ /auth, pages, assets → Next.js :3000
@@ -12,7 +12,7 @@ Browser ── HTTPS ──► Nginx on Ubuntu ─┬─ /auth, pages, assets �
                                                                          └─ Upstash Redis
 
 GitHub Actions → build images → test with temporary Postgres and Redis
-               → SSH to EC2 → load images → migrate Neon → start and verify
+               → publish to GHCR → EC2 pulls images → migrate Neon → start and verify
 ```
 
 ## 1. Choose a region, budget and domain
@@ -201,23 +201,38 @@ Success is silent. Plain docker compose config prints interpolated secrets.
 Only the deployment files and .env are needed on EC2. The images are built
 elsewhere, so the host can run without a source checkout.
 
-## 7. First deployment from your computer
+## 7. First deployment with GitHub Container Registry
 
-Use this manual path if your local Linux x86-64 machine has Docker running.
-If Docker is offline, go straight to steps 9–10 and use GitHub's build for
-the first release, then return to step 8. Keep SSH restricted to My IP.
+**GitHub** — push the workflow and Compose changes to master. Open Actions →
+Relay and wait for the test job to pass. Copy the full release tag from the
+run summary. Only successful master builds publish images. The deploy job
+stays disabled until EC2_AUTO_DEPLOY is set to true. Keep SSH restricted to
+your IP for the first deployment.
 
-**Local** — run from the repository root. These placeholders satisfy Compose
-during the build. Production credentials stay on EC2. The local tag identifies
-this initial build. Run the transfer only after both images build successfully.
+**Local** — copy the matching deployment files to the prepared server from
+the same checkout. Leave the existing production .env on EC2.
 
 ```bash
-docker info
-CLIENT_ORIGIN="https://$RELAY_DOMAIN" JWT_ACCESS_SECRET=build-only-access JWT_REFRESH_SECRET=build-only-refresh DATABASE_URL=postgresql://unused REDIS_URL=rediss://unused docker compose build
-docker save relay-backend:local relay-frontend:local | gzip > /tmp/relay-images.gz
-ssh -i ~/.ssh/relay-admin.pem ubuntu@"$RELAY_IP" 'docker load' < /tmp/relay-images.gz
-ssh -i ~/.ssh/relay-admin.pem ubuntu@"$RELAY_IP" 'cd ~/relay && RELAY_TAG=local bash start.sh'
+scp -i ~/.ssh/relay-admin.pem compose.yaml deploy/start.sh ubuntu@"$RELAY_IP":relay/
 ```
+
+**EC2** — for private packages use a GitHub personal access token (classic)
+with only read:packages and an account that can read both packages. Use an
+expiring token. See [GitHub's registry guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+Run login as the same user that runs Compose. Docker persists the login in
+the user's Docker configuration. Enter the token at the password prompt.
+
+```bash
+docker login ghcr.io -u YOUR_GITHUB_USERNAME
+cd ~/relay
+export RELAY_TAG=PASTE_FULL_RELEASE_TAG
+docker compose config --images
+docker compose pull && bash start.sh
+unset RELAY_TAG
+```
+
+Confirm both images show the same full release tag before pulling. The SSH
+workflow uses this same registry login for future deployments.
 
 The script runs Prisma migrations against DIRECT_URL in a temporary backend
 container. It then starts both app containers, checks /ready and /auth and
@@ -374,31 +389,16 @@ Append this final step to the deploy job, aligned with the other steps:
 After the first run or a hard cancellation, check the security group. Remove
 any leftover runner SSH entry. AWS security group rules have no automatic TTL.
 
-## 11. Publish and verify
+## 11. Enable automatic deployment
 
-**Local** — after reviewing the changes, create a branch. The commands
-publish a branch and trigger CI. Review the staged names before committing.
-
-```bash
-git switch -c deploy/relay-ec2
-git add .github/workflows/main.yml compose.yaml deploy Backend/Dockerfile Backend/src/app.ts Backend/src/config/swagger.ts Frontend/.dockerignore Frontend/Dockerfile Frontend/next.config.ts Frontend/src/lib/api.ts
-git diff --cached --name-only
-git diff --cached --check
-```
-
-Confirm the list excludes .env files, administrator keys and Android changes.
-
-```bash
-git commit -m "Deploy Relay on EC2 with Neon and Upstash"
-git push -u origin deploy/relay-ec2
-```
-
-Open a pull request targeting master. Check Actions → Relay → test. After it
-passes, merge the PR to trigger production. Check the test and deploy jobs
-and repeat step 8. Later master pushes trigger the same pipeline. For a retry
-use Actions → Relay → Run workflow → master. The production workflow transfers
-tested images over SSH. The server retains the external database and Redis
-URLs in ~/relay/.env across releases.
+After steps 9 and 10, merge your temporary SSH access workflow changes into
+master and verify CI. Under Settings → Secrets and variables → Actions →
+Variables, set the repository variable EC2_AUTO_DEPLOY to true. Select
+Actions → Relay → Run workflow → master. Check both jobs and repeat step 8.
+The runner copies compose.yaml and start.sh over SSH. EC2 pulls both images
+from GHCR using the commit tag and runs the deployment script. Application
+credentials stay in ~/relay/.env. Set EC2_AUTO_DEPLOY to false to pause
+automatic deployment while continuing to publish releases.
 
 ## 12. Operations and recovery
 

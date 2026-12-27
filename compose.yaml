@@ -1,7 +1,7 @@
 name: relay
 services:
   backend:
-    image: relay-backend:${RELAY_TAG:-local}
+    image: ${RELAY_REGISTRY:-ghcr.io/pradeep-10x}/relay-backend:${RELAY_TAG:-local}
     build: ./Backend
     restart: unless-stopped
     environment:
@@ -31,7 +31,7 @@ services:
       retries: 10
 
   frontend:
-    image: relay-frontend:${RELAY_TAG:-local}
+    image: ${RELAY_REGISTRY:-ghcr.io/pradeep-10x}/relay-frontend:${RELAY_TAG:-local}
     build: ./Frontend
     restart: unless-stopped
     ports:

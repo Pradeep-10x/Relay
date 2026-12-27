@@ -13,11 +13,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
       COMPOSE_FILE: compose.yaml:deploy/compose.ci.yaml
       RELAY_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
+      - name: Select registry namespace
+        run: echo "RELAY_REGISTRY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
       - name: Build and smoke test with a fresh database
         run: |
           cp deploy/env.example .env
@@ -34,18 +39,18 @@ jobs:
           node deploy/pilot-smoke.mjs
       - if: failure()
         run: docker compose logs --tail 60
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        run: docker save relay-backend:$RELAY_TAG relay-frontend:$RELAY_TAG | gzip > images.gz
-      - uses: actions/upload-artifact@v4
+      - name: Publish tested images to GHCR
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        with:
-          name: images
-          path: images.gz
-          retention-days: 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker compose push backend frontend
+          printf 'Release tag: `%s`\n' "$RELAY_TAG" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.EC2_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     concurrency: relay-production
     env:
@@ -53,9 +58,6 @@ jobs:
       EC2_USER: ${{ secrets.EC2_USER }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: images
       - name: Install tested images and migrate
         env:
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
@@ -66,6 +68,5 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           remote="$EC2_USER@$EC2_HOST"
-          ssh -i ~/.ssh/id_deploy "$remote" 'cd ~/relay && test -s .env && docker load' < images.gz
           scp -i ~/.ssh/id_deploy compose.yaml deploy/start.sh "$remote:relay/"
-          ssh -i ~/.ssh/id_deploy "$remote" "cd ~/relay && RELAY_TAG=$GITHUB_SHA bash start.sh"
+          ssh -i ~/.ssh/id_deploy "$remote" "cd ~/relay && export RELAY_TAG=$GITHUB_SHA && docker compose pull && bash start.sh"
