@@ -21,24 +21,21 @@ import {Server} from "socket.io";
     },
   });
 
-  // Authenticate the connection from the handshake if a token is supplied.
-  // Backwards compatible: unauthenticated sockets still connect (whiteboard
-  // guests) but only authenticated sockets join their private notification room.
-  io.use((socket, next) => {
-    const token =
-      socket.handshake.auth?.token ||
-      (socket.handshake.query?.token as string | undefined);
-    if (token) {
-      try {
-        const payload = verifyAccessToken(token) as { sub?: string };
-        if (payload?.sub) {
-          socket.data.userId = payload.sub;
-        }
-      } catch {
-        // Invalid token → treat as an unauthenticated guest, don't reject.
-      }
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      if (typeof token !== "string") return next(new Error("Unauthorized"));
+      const { sub } = verifyAccessToken(token) as { sub?: string };
+      const user = sub ? await prisma.user.findUnique({
+        where: { id: sub, deletedAt: null },
+        select: { id: true },
+      }) : null;
+      if (!user) return next(new Error("Unauthorized"));
+      socket.data.userId = user.id;
+      next();
+    } catch {
+      next(new Error("Unauthorized"));
     }
-    next();
   });
 
   // Try Redis adapter. If Redis is unavailable, sockets still work in single-node mode.
@@ -73,10 +70,8 @@ import {Server} from "socket.io";
 
     logger.info({ id: socket.id, userId: authedUserId }, "Socket connected");
 
-    socket.on("joinProjectBoard", async (projectId : string , userId : string) => {
-      // Prefer the authenticated identity; fall back to the provided id for
-      // backwards compatibility with existing clients.
-      const effectiveUserId = authedUserId ?? userId;
+    socket.on("joinProjectBoard", async (projectId: string) => {
+      const effectiveUserId = authedUserId;
       if (!effectiveUserId || !projectId) {
         socket.emit("error", { message: "Missing user or project id" });
         return;
@@ -142,3 +137,7 @@ import {Server} from "socket.io";
   }
   return io;
  };
+
+export function disconnectUserSockets(userId: string) {
+  io?.in(userId).disconnectSockets(true);
+}

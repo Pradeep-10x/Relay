@@ -27,7 +27,14 @@ export const getUserNotificationsService = async (
   limit : number = 50) => {
     const take = Math.min(Math.max(limit, 1), 100);
     return prisma.notification.findMany({
-      where: { userId },
+      where: {
+        userId,
+        OR: [
+          { issueId: null, commentId: null },
+          { issue: { project: { members: { some: { userId } } } } },
+          { issueId: null, comment: { issue: { project: { members: { some: { userId } } } } } },
+        ],
+      },
       orderBy: { createdAt: "desc" },
       take,
       include: {

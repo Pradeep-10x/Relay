@@ -1,3 +1,4 @@
+import { lockWorkspace } from "../../lib/workspaceLock.js";
 
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
@@ -6,6 +7,7 @@ import { generateBaseKey } from "../../utils/generateKey.js";
 export const createProjectService= async (userId: string, workspaceId: string, name: string) => {
 
     return prisma.$transaction(async (tx) => {
+     await lockWorkspace(tx, workspaceId);
      const workspaceMembership = await tx.workspaceMember.findUnique({
         where: {
           userId_workspaceId: {
@@ -127,7 +129,7 @@ export const getWorkspaceProjectsService = async (userId: string, workspaceId: s
       }
 
       return prisma.project.findMany({
-        where: { workspaceId },
+        where: { workspaceId, members: { some: { userId } } },
        include: {
         Issues: {
           where: { isDeleted: false },
@@ -193,20 +195,14 @@ export const deleteProjectService = async (projectId: string, userId: string) =>
 export const addMemberToProjectService = async (userId: string, projectId: string, memberEmail: string, role: ProjectRole) => {
 
     return prisma.$transaction(async (tx) => {
-      const [project, projectMembership, targetUser] = await Promise.all([
-        tx.project.findUnique({ where: { id: projectId } }),
-        tx.projectMember.findUnique({
-          where: { userId_projectId: { userId, projectId } },
-        }),
-        tx.user.findUnique({ where: { email: memberEmail } })
+      const project = await tx.project.findUnique({ where: { id: projectId } });
+      if (!project) throw new ApiError(404, "Project not found");
+      await lockWorkspace(tx, project.workspaceId);
+      const [projectMembership, targetUser] = await Promise.all([
+        tx.projectMember.findUnique({ where: { userId_projectId: { userId, projectId } } }),
+        tx.user.findUnique({ where: { email: memberEmail } }),
       ]);
-
-       if (!targetUser) {
-        throw new ApiError(404, "User not found");
-       }
-      if (!project) {
-        throw new ApiError(404, "Project not found");
-      }
+      if (!targetUser) throw new ApiError(404, "User not found");
       if (!projectMembership) {
         throw new ApiError(403, "You are not a member of this project");
       }

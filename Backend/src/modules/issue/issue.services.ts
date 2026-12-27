@@ -474,6 +474,12 @@ export const updateIssueService = async (
       );
     }
 
+    if (data.assigneeId && !(await tx.projectMember.findUnique({
+      where: { userId_projectId: { userId: data.assigneeId, projectId: issue.projectId } },
+    }))) {
+      throw new ApiError(400, "Assignee must be a project member");
+    }
+
     const activities = [];
 
     if (data.title && data.title !== issue.title) {

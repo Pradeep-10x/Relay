@@ -1,3 +1,5 @@
+import { lockWorkspace } from "../../lib/workspaceLock.js";
+import { disconnectUserSockets } from "../../lib/socket.js";
 import {prisma} from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { WorkspaceRole } from "@prisma/client";
@@ -191,69 +193,52 @@ export const deleteWorkspaceMemberService = async (
   userId: string,
   targetUserId: string
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const removed = await prisma.$transaction(async (tx) => {
+    await lockWorkspace(tx, workspaceId);
     const requester = await tx.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId: userId,
-          workspaceId,
-        },
-      },
+      where: { userId_workspaceId: { userId, workspaceId } },
     });
-
-    if (!requester) {
-      throw new ApiError(403, "Not a member");
-    }
-
-    if (requester.role === WorkspaceRole.MEMBER) {
-      throw new ApiError(403, "Members cannot remove other members");
-    }
-    if (
-      requester.role !== WorkspaceRole.OWNER &&
-      requester.role !== WorkspaceRole.ADMIN
-    ) {
-      throw new ApiError(403, "Insufficient permissions");
+    if (!requester || requester.role === WorkspaceRole.MEMBER) {
+      throw new ApiError(403, "Only owners and admins can remove workspace members");
     }
 
     const target = await tx.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId: targetUserId,
-          workspaceId,
-        },
-      },
+      where: { userId_workspaceId: { userId: targetUserId, workspaceId } },
     });
-
-    if (!target) {
-      throw new ApiError(404, "Member to be deleted not found");
+    if (!target) throw new ApiError(404, "Workspace member not found");
+    if (requester.role === WorkspaceRole.ADMIN && target.role !== WorkspaceRole.MEMBER) {
+      throw new ApiError(403, "Only an owner can remove an admin or owner");
     }
 
-    
-    if (target.role === WorkspaceRole.OWNER) {
-      const ownerCount = await tx.workspaceMember.count({
-        where: {
-          workspaceId,
-          role: WorkspaceRole.OWNER,
-        },
+    const successor = await tx.workspaceMember.findFirst({
+      where: { workspaceId, role: WorkspaceRole.OWNER, userId: { not: targetUserId } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { userId: true },
+    });
+    if (target.role === WorkspaceRole.OWNER && !successor) {
+      throw new ApiError(400, "Workspace must have at least one owner");
+    }
+
+    const owned = await tx.projectMember.findMany({
+      where: { userId: targetUserId, role: "OWNER", project: { workspaceId } },
+      select: { projectId: true },
+    });
+    if (owned.length && !successor) throw new ApiError(409, "Transfer project ownership first");
+    for (const { projectId } of owned) {
+      const ownerId = successor!.userId;
+      await tx.projectMember.upsert({
+        where: { userId_projectId: { userId: ownerId, projectId } },
+        create: { userId: ownerId, projectId, role: "OWNER" },
+        update: { role: "OWNER" },
       });
-
-      if (ownerCount <= 1) {
-        throw new ApiError(
-          400,
-          "Workspace must have at least one owner"
-        );
-      }
     }
 
-    return tx.workspaceMember.delete({
-      where: {
-        userId_workspaceId: {
-          userId: targetUserId,
-          workspaceId,
-        },
-      },
-    });
+    await tx.projectMember.deleteMany({ where: { userId: targetUserId, project: { workspaceId } } });
+    await tx.workspaceInvite.deleteMany({ where: { workspaceId, createdBy: targetUserId } });
+    return tx.workspaceMember.delete({ where: { id: target.id } });
   });
+  disconnectUserSockets(targetUserId);
+  return removed;
 };
 
 //invite to workspace by owner/admin only
