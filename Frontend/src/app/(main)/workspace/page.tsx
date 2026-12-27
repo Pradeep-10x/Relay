@@ -1,5 +1,7 @@
 'use client';
 
+import { CreateProjectForm } from '@/components/CreateProjectForm';
+import { useProjects } from '@/hooks/useProjects';
 import { useToast } from '@/components/providers';
 
 import Link from 'next/link';
@@ -21,6 +23,16 @@ const firaSans = Inter({
 
 export default function WorkspacePage() {
     const { data, isLoading, error } = useWorkspaceOverview();
+    const { workspace, canCreateProject, refreshProjects } = useProjects();
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        if (canCreateProject && new URLSearchParams(window.location.search).has('createProject')) {
+            if (dialog.current && !dialog.current.open) {
+                dialog.current.showModal();
+                window.history.replaceState(null, '', '/workspace');
+            }
+        }
+    });
     const router = useRouter();
     const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -341,6 +353,19 @@ export default function WorkspacePage() {
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
                         <h2 className="text-[17px] font-semibold text-zinc-900 dark:text-zinc-100">Recent Projects</h2>
+                        {canCreateProject && <button type="button" className="ml-3 text-sm font-semibold underline" onClick={() => dialog.current?.showModal()}>Create project</button>}
+                        {workspace && canCreateProject && <dialog ref={dialog} className="m-auto w-[min(92vw,420px)] rounded-xl border bg-white p-6 shadow-xl backdrop:bg-black/35">
+                            <form method="dialog" className="mb-4 flex items-center justify-between">
+                                <h3 className="font-semibold">New project</h3>
+                                <button aria-label="Close project form" type="submit"><X size={18} /></button>
+                            </form>
+                            <CreateProjectForm workspaceId={workspace.id} onCreated={id => {
+                                dialog.current?.close();
+                                void refreshProjects();
+                                router.push(`/project/${id}`);
+                            }} />
+                        </dialog>}
+
                         <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 bg-zinc-100 dark:bg-zinc-900 px-2.5 py-1 rounded-md">
                             {data.projects.length} Active
                         </span>
@@ -360,7 +385,7 @@ export default function WorkspacePage() {
                         <ProjectCard key={project.id} project={project} />
                     ))}
                     {data.projects.length === 0 && (
-                        <div className="w-full py-12 flex items-center justify-center text-zinc-600 text-sm">No projects in this workspace yet.</div>
+                        <div className="w-full py-12 flex items-center justify-center text-zinc-600 text-sm">{canCreateProject ? 'No projects yet. Create a project to start planning work.' : 'No accessible projects yet. Ask a workspace owner or project admin to add you.'}</div>
                     )}
                 </div>
             </section>

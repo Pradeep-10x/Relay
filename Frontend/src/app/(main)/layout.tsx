@@ -1,3 +1,4 @@
+import { WorkspaceNavigation } from '@/components/WorkspaceNavigation';
 import { Sidebar } from '@/components/Sidebar';
 import { Navbar } from '@/components/Navbar';
 
@@ -7,6 +8,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   return (
+    <WorkspaceNavigation>
     <div className="relay-shell flex h-dvh overflow-hidden">
       <Sidebar />
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative">
@@ -16,5 +18,6 @@ export default function MainLayout({
         </main>
       </div>
     </div>
+    </WorkspaceNavigation>
   );
 }

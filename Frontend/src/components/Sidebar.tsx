@@ -20,14 +20,14 @@ const firaSans = Inter({
 });
 
 const GENERAL_LINKS = [
-    { name: 'Dashboard', href: '/dashboard', iconSrc: '/Home_icon-icons.com_55890.svg' },
+    { name: 'My work', href: '/dashboard', iconSrc: '/Home_icon-icons.com_55890.svg' },
     { name: 'Workspace', href: '/workspace', iconSrc: '/workspace_icon_217150.svg' },
-    { name: 'Notifications', href: '/notifications', iconSrc: '/alarm_alert_attention_bell_clock_notification_ring_icon_123203.svg' },
+    { name: 'Inbox', href: '/notifications', iconSrc: '/alarm_alert_attention_bell_clock_notification_ring_icon_123203.svg' },
 ];
 
 export function Sidebar({ mobile = false }: { mobile?: boolean } = {}) {
     const pathname = usePathname();
-    const { projects, isLoading } = useProjects();
+    const { projects, isLoading, canCreateProject } = useProjects();
     const { user } = useUser();
     const [isProjectsOpen, setIsProjectsOpen] = useState(true);
 
@@ -63,7 +63,7 @@ export function Sidebar({ mobile = false }: { mobile?: boolean } = {}) {
                 {/* Primary Nav */}
                 <nav className="space-y-1 mt-2">
                     {GENERAL_LINKS.map((link) => {
-                        const isActive = pathname === link.href || (link.name === 'Dashboard' && pathname.startsWith('/dashboard'));
+                        const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`);
                         return (
                             <Link 
                                 key={link.name} 
@@ -103,6 +103,7 @@ export function Sidebar({ mobile = false }: { mobile?: boolean } = {}) {
                         {isProjectsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     </button>
 
+                    {canCreateProject && <Link href="/workspace?createProject=1" className="block px-4 py-2 text-sm font-medium hover:underline">+ Create project</Link>}
                     {isProjectsOpen && (
                         <div className="space-y-1 mt-1">
                             {isLoading ? (

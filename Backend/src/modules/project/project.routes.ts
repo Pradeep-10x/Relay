@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middleware/auth.middleware.js";
-import { createProject, getWorkspaceProjects, deleteProject, addProjectMember, getProjectMembers } from "./project.controller.js";
+import { createProject, listProjectSummaries, getWorkspaceProjects, deleteProject, addProjectMember, getProjectMembers } from "./project.controller.js";
 
 const router = Router();
 
@@ -64,6 +64,8 @@ router.post("/:workspaceId/create", authMiddleware, createProject);
  *               items:
  *                 $ref: '#/components/schemas/Project'
  */
+router.get("/:workspaceId/summaries", authMiddleware, listProjectSummaries);
+
 router.get("/:workspaceId", authMiddleware, getWorkspaceProjects);
 
 /**

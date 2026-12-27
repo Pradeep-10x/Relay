@@ -327,4 +327,13 @@ export const inviteToWorkspaceService = async (
   
   
   
-  
+
+export async function previewWorkspaceInvite(token: string) {
+  const invite = await prisma.workspaceInvite.findUnique({
+    where: { token },
+    select: { role: true, expiresAt: true, workspace: { select: { id: true, name: true } } },
+  });
+  if (!invite) throw new ApiError(404, "Invitation not found. Ask a workspace admin for a new link.");
+  if (invite.expiresAt <= new Date()) throw new ApiError(410, "This invitation expired. Ask a workspace admin for a new link.");
+  return invite;
+}

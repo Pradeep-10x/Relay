@@ -1,5 +1,7 @@
 'use client';
 
+import { CreateProjectForm } from '@/components/CreateProjectForm';
+import { readLastView } from '@/lib/workspaceNavigation';
 import { useToast } from '@/components/providers';
 
 import React, { useState, useEffect } from 'react';
@@ -35,6 +37,8 @@ export default function OnboardingPage() {
     const [isJoining, setIsJoining] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const [inviteCode, setInviteCode] = useState('');
+    const [invite, setInvite] = useState<{ workspace: { id: string; name: string }; role: string } | null>(null);
+    const [firstProject, setFirstProject] = useState<string | null>(null);
     const [newWorkspaceName, setNewWorkspaceName] = useState('');
     const [actionLoading, setActionLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -59,13 +63,31 @@ export default function OnboardingPage() {
                 if (!userRes.ok) throw new Error('Failed to load user');
                 const userData = await userRes.json();
                 setUser(userData.user || userData);
-                sessionStorage.removeItem('workspaceInvite');
+
 
                 // Fetch Workspaces
                 const wsRes = await apiFetch(`/api/v1/workspace`);
                 if (!wsRes.ok) throw new Error("Couldn’t load workspaces.");
                 const wsData = await wsRes.json();
-                setWorkspaces(wsData.workspaces || []);
+                const available = wsData.workspaces || [];
+                setWorkspaces(available);
+                const pendingView = sessionStorage.getItem('relay:open-issue');
+                if (pendingView && /^\/issue\/[a-z0-9-]+(?:\?comment=[a-z0-9-]+)?$/i.test(pendingView)) {
+                    sessionStorage.removeItem('relay:open-issue');
+                    router.replace(pendingView);
+                    return;
+                }
+                const resume = sessionStorage.getItem('relay:resume') === '1';
+                sessionStorage.removeItem('relay:resume');
+                const previous = readLastView(userData.user?.id);
+                if (!pending && resume && previous && available.some((item: { id: string }) => item.id === previous.workspaceId)) {
+                    localStorage.setItem('activeWorkspaceId', previous.workspaceId);
+                    if (previous.path.startsWith('/project/')) {
+                        const response = await apiFetch(`/api/v1/project/${previous.workspaceId}/summaries`);
+                        const projects = response.ok ? await response.json() : [];
+                        router.replace(projects.some((item: { id: string }) => previous.path === `/project/${item.id}`) ? previous.path : '/dashboard');
+                    } else router.replace(previous.path);
+                }
             } catch {
                 setErrorMsg('Couldn’t load your workspaces. Reload to try again.');
             } finally {
@@ -73,7 +95,7 @@ export default function OnboardingPage() {
             }
         };
         fetchInitialData();
-    }, []);
+    }, [router]);
 
     const handleCreateWorkspace = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -94,7 +116,10 @@ export default function OnboardingPage() {
             
             if (!data.workspace?.id) throw new Error('Missing workspace ID');
             notify({ type: 'success', text: 'Workspace created.' });
-            selectWorkspace(data.workspace.id);
+            localStorage.setItem('activeWorkspaceId', data.workspace.id);
+            sessionStorage.removeItem('workspaceInvite');
+            setFirstProject(data.workspace.id);
+            setActionLoading(false);
         } catch (err: any) {
             setErrorMsg(err.message);
             setActionLoading(false);
@@ -112,6 +137,18 @@ export default function OnboardingPage() {
         setActionLoading(true);
         setErrorMsg('');
         try {
+            if (!invite) {
+                const response = await apiFetch(`/api/v1/workspace/invite/${code}`);
+                const details = await response.json();
+                if (!response.ok) throw new Error(details.message || 'Couldn’t open the invitation.');
+                setInvite(details);
+                setActionLoading(false);
+                return;
+            }
+            if (workspaces.some(workspace => workspace.id === invite.workspace.id)) {
+                selectWorkspace(invite.workspace.id, '/workspace');
+                return;
+            }
             const res = await apiFetch(`/api/v1/workspace/${code}/join`, {
                 method: 'POST'
             });
@@ -120,17 +157,17 @@ export default function OnboardingPage() {
             
             if (!data.workspace?.workspaceId) throw new Error('Missing workspace ID');
             notify({ type: 'success', text: 'You joined the workspace.' });
-            selectWorkspace(data.workspace.workspaceId);
+            selectWorkspace(data.workspace.workspaceId, '/workspace');
         } catch (err: any) {
             setErrorMsg(err.message);
             setActionLoading(false);
         }
     };
 
-    const selectWorkspace = (id: string) => {
+    const selectWorkspace = (id: string, path = '/dashboard') => {
         sessionStorage.removeItem('workspaceInvite');
         localStorage.setItem('activeWorkspaceId', id);
-        router.push('/dashboard');
+        router.push(path);
     };
 
     if (isLoading) {
@@ -140,6 +177,17 @@ export default function OnboardingPage() {
             </div>
         );
     }
+
+    if (firstProject) return (
+        <main className="relay-entry grid min-h-dvh place-items-center px-4">
+            <section className="relay-sheet w-full max-w-md space-y-4 bg-white p-6">
+                <h1 className="text-2xl font-semibold">Create your first project</h1>
+                <p className="text-sm text-zinc-600">Projects organize your team’s issues and give them a board.</p>
+                <CreateProjectForm workspaceId={firstProject} onCreated={id => selectWorkspace(firstProject, `/project/${id}`)} />
+                <button type="button" onClick={() => selectWorkspace(firstProject, '/workspace')} className="text-sm underline">Create later</button>
+            </section>
+        </main>
+    );
 
     return (
         <main className="relay-entry relative min-h-screen bg-zinc-50 dark:bg-black font-sans flex flex-col items-center justify-center px-4 pb-10 pt-20">
@@ -251,7 +299,7 @@ export default function OnboardingPage() {
                                     autoFocus
                                     placeholder="Paste invite link or code..." 
                                     value={inviteCode}
-                                    onChange={(e) => setInviteCode(e.target.value)}
+                                    onChange={(e) => { setInviteCode(e.target.value); setInvite(null); }}
                                     className="h-11 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 focus:outline-none ring-0 focus:ring-0 focus:border-zinc-400 dark:focus:border-zinc-600 transition-colors shadow-sm text-sm rounded-[8px] px-4 font-medium"
                                 />
                             </div>
@@ -260,9 +308,15 @@ export default function OnboardingPage() {
                                 disabled={actionLoading || !inviteCode.trim()}
                                 className="h-11 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 rounded-[8px] px-6 font-semibold shadow-sm"
                             >
-                                {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Join'}
+                                {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : invite ? 'Accept invite' : 'Preview'}
                             </Button>
                         </motion.form>
+                    )}
+
+                    {isJoining && invite && (
+                        <p className="rounded-md border border-zinc-200 bg-white p-3 text-sm">
+                            Join <strong>{invite.workspace.name}</strong> as <strong>{invite.role.toLowerCase()}</strong>.
+                        </p>
                     )}
 
                     {/* Create Input Drawer */}

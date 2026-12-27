@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import {
   createProjectService,
+  getProjectSummaries,
   getWorkspaceProjectsService,
   deleteProjectService,
   addMemberToProjectService,
@@ -76,4 +77,10 @@ export const getProjectMembers = async (req: Request, res: Response) => {
   );
 
   res.json(members);
+};
+
+
+export const listProjectSummaries = async (req: Request, res: Response) => {
+  const { workspaceId } = projectParamsSchema.parse(req.params);
+  res.json(await getProjectSummaries(req.user!.id, workspaceId!));
 };

@@ -17,7 +17,7 @@ const firaSans = Inter({
 
 export function Navbar() {
     const { user } = useUser();
-    const { projects } = useProjects();
+    const { projects, workspace, workspaces } = useProjects();
     const router = useRouter();
     const drawer = useRef<HTMLDialogElement>(null);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -59,6 +59,17 @@ export function Navbar() {
                     <Sidebar mobile />
                 </div>}
             </dialog>
+            {workspace && (
+                <select aria-label="Switch workspace" value={workspace.id} className="max-w-24 sm:max-w-44 truncate rounded-md border border-zinc-200 bg-white px-2 py-2 text-xs"
+                    onChange={event => {
+                        if (event.target.value === 'manage') return window.location.assign('/onboarding');
+                        localStorage.setItem('activeWorkspaceId', event.target.value);
+                        window.location.assign('/dashboard');
+                    }}>
+                    {workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    <option value="manage">Create or join…</option>
+                </select>
+            )}
             <div className="flex-1 max-w-md relative" ref={searchRef}>
                 <div className="flex items-center gap-2.5 w-full h-9 px-3 rounded-lg bg-zinc-100/70 border border-transparent focus-within:border-zinc-300 focus-within:bg-white transition-colors">
                     <Search size={16} className="text-zinc-400 shrink-0" />

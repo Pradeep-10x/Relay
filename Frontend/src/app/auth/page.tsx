@@ -90,6 +90,7 @@ function AuthForm() {
 
 			localStorage.setItem('accessToken', data.accessToken);
 			localStorage.removeItem('activeWorkspaceId');
+            sessionStorage.setItem('relay:resume', '1');
 			notify({ type: 'success', text: isLogin ? 'Signed in.' : 'Your account is ready.' });
 			router.replace('/onboarding');
 		} catch {

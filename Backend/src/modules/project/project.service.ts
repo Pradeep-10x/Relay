@@ -144,6 +144,23 @@ export const getWorkspaceProjectsService = async (userId: string, workspaceId: s
       });
 };
 
+export async function getProjectSummaries(userId: string, workspaceId: string) {
+  const membership = await prisma.workspaceMember.findUnique({
+    where: { userId_workspaceId: { userId, workspaceId } },
+    select: { role: true },
+  });
+  if (!membership) throw new ApiError(403, "You are not a member of this workspace");
+  const projects = await prisma.project.findMany({
+    where: { workspaceId, members: { some: { userId } } },
+    select: {
+      id: true, name: true, key: true,
+      members: { where: { userId }, select: { role: true } },
+    },
+    orderBy: { name: "asc" },
+  });
+  return projects.map(({ members, ...project }) => ({ ...project, role: members[0]?.role }));
+}
+
 export const deleteProjectService = async (projectId: string, userId: string) => {
   const project = await prisma.project.findUnique({
     where: { id: projectId },

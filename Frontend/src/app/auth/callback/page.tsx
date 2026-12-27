@@ -21,6 +21,7 @@ function CallbackHandler() {
     if (token) {
       localStorage.setItem('accessToken', token);
       localStorage.removeItem('activeWorkspaceId');
+            sessionStorage.setItem('relay:resume', '1');
       setTimeout(() => {
         router.replace('/onboarding');
       }, 1000);

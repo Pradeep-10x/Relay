@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { previewWorkspaceInvite } from "./workspace.service.js";
 import { authMiddleware } from "../../middleware/auth.middleware.js";
 import { createWorkspace , getWorkspaces , addMemberToWorkspace ,getWorkspaceMembers ,deleteWorkspace , removeMemberFromWorkspace , inviteToWorkspace , joinWorkspace} from "./workspace.controller.js";
 
@@ -204,5 +205,9 @@ router.post("/:workspaceId/invite", authMiddleware, inviteToWorkspace);
  *       200:
  *         description: Joined workspace successfully
  */
+router.get("/invite/:inviteCode", authMiddleware, async (req, res) => {
+  res.json(await previewWorkspaceInvite(String(req.params.inviteCode)));
+});
+
 router.post("/:inviteCode/join", authMiddleware, joinWorkspace);
 export default router;
