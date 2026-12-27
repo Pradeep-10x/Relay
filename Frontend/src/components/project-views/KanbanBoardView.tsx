@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
+import Link from 'next/link';
+import { useProjects } from '@/hooks/useProjects';
 import { Inter } from 'next/font/google';
 import {
     KanbanSquare, MoreHorizontal, Plus, Calendar, SlidersHorizontal,
@@ -47,6 +49,7 @@ type Ordering = 'MANUAL' | 'PRIORITY' | 'DUE';
 
 export function KanbanBoardView({ projectId }: { projectId: string }) {
 
+    const { canCreateProject } = useProjects();
     const issueChanged = useRef(false);
     const markChanged = useCallback(() => { issueChanged.current = true; }, []);
     const { data, isLoading, error, moveStatus, moveIssue, refresh } = useKanban(projectId);
@@ -269,6 +272,9 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                 </div>
             )}
 
+            {canCreateProject && Object.values(data.board).every(column => column.length === 0) && (
+                <p className="px-6 pb-3 text-sm text-zinc-600">Add your first issue in Open or <Link href="/workspace?invite=1" className="underline">invite teammates</Link>.</p>
+            )}
             {/* ── Board ── */}
             <main className="flex-1 min-h-0 min-w-0 overflow-x-auto overflow-y-hidden custom-scrollbar px-6 pb-6 pt-1">
                 <DragDropContext onDragEnd={onDragEnd} onDragStart={event => {

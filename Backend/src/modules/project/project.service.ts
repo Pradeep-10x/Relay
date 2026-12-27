@@ -1,3 +1,4 @@
+import { emitProjectChange } from "../../lib/socket.js";
 import { lockWorkspace } from "../../lib/workspaceLock.js";
 
 import { prisma } from "../../lib/prisma.js";
@@ -23,7 +24,7 @@ export const createProjectService= async (userId: string, workspaceId: string, n
        if (workspaceMembership.role !== "OWNER" && workspaceMembership.role !== "ADMIN") {
         throw new ApiError(403, "Only owners and admins can create projects in workspace");
       }
-      const baseKey = generateBaseKey(name);
+      const baseKey = generateBaseKey(name) || "work";
       
       const existingCount = await tx.project.count({
         where: { key: { startsWith: baseKey } }
@@ -300,7 +301,7 @@ export const getProjectMembersService = async (userId: string, projectId: string
   });
 };
 export async function setProjectReviewPolicy(projectId: string, userId: string, reviewerCanApprove: boolean) {
-  return prisma.$transaction(async tx => {
+  const saved = await prisma.$transaction(async tx => {
     const project = await tx.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } });
     if (!project) throw new ApiError(404, "Project not found");
     await lockWorkspace(tx, project.workspaceId);
@@ -312,4 +313,6 @@ export async function setProjectReviewPolicy(projectId: string, userId: string, 
     }
     return tx.project.update({ where: { id: projectId }, data: { reviewerCanApprove }, select: { reviewerCanApprove: true } });
   });
+  emitProjectChange("issueChanged", projectId);
+  return saved;
 }

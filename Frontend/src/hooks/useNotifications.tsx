@@ -46,9 +46,11 @@ function useNotificationStore() {
         if (!socket) return;
         socket.on('notification', fetchNotifications);
         socket.on('connect', fetchNotifications);
+        window.addEventListener('online', fetchNotifications);
         return () => {
             socket.off('notification', fetchNotifications);
             socket.off('connect', fetchNotifications);
+            window.removeEventListener('online', fetchNotifications);
         };
     }, [socket, fetchNotifications]);
 

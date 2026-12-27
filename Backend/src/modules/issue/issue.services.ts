@@ -263,6 +263,12 @@ export const addIssueDependencyService = async (
   blockerId: string
 ) => {
   const result = await prisma.$transaction(async (tx) => {
+    const scope = await tx.issue.findFirst({
+      where: { id: issueId, isDeleted: false },
+      select: { project: { select: { workspaceId: true } } },
+    });
+    if (!scope) throw new ApiError(404, "Issue not found");
+    await lockWorkspace(tx, scope.project.workspaceId);
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true },
@@ -311,6 +317,25 @@ export const addIssueDependencyService = async (
       throw new ApiError(409, "Dependency already exists");
     }
 
+    const links = await tx.issueDependency.findMany({
+      where: { blocked: { projectId: issue.projectId }, blocker: { projectId: issue.projectId } },
+      select: { blockedId: true, blockerId: true },
+    });
+    const blockers = new Map<string, string[]>();
+    for (const link of links) {
+      const parents = blockers.get(link.blockedId) ?? [];
+      parents.push(link.blockerId);
+      blockers.set(link.blockedId, parents);
+    }
+    const seen = new Set<string>();
+    const pending = [blockerId];
+    for (const candidate of pending) {
+      if (candidate === issueId) throw new ApiError(409, "This dependency would create a cycle.");
+      if (seen.has(candidate)) continue;
+      seen.add(candidate);
+      for (const parent of blockers.get(candidate) ?? []) pending.push(parent);
+    }
+
     const dependency = await tx.issueDependency.create({
       data: {
         blockerId,
@@ -339,6 +364,12 @@ export const removeIssueDependencyService = async (
   blockerId: string
 ) => {
   const result = await prisma.$transaction(async (tx) => {
+    const scope = await tx.issue.findFirst({
+      where: { id: issueId, isDeleted: false },
+      select: { project: { select: { workspaceId: true } } },
+    });
+    if (!scope) throw new ApiError(404, "Issue not found");
+    await lockWorkspace(tx, scope.project.workspaceId);
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true },
@@ -692,13 +723,9 @@ export const getProjectAnalyticsService = async (
           isDeleted: false,
         },
       }),
-      prisma.issue.count({
-        where: {
-          projectId,
-          ...(doneState && { stateId: doneState.id }),
-          isDeleted: false,
-        },
-      }),
+      doneState ? prisma.issue.count({
+        where: { projectId, stateId: doneState.id, isDeleted: false },
+      }) : Promise.resolve(0),
       prisma.issue.groupBy({
         by: ["stateId"],
         where: {

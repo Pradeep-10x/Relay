@@ -37,6 +37,12 @@ export default function WorkspacePage() {
     const scrollRef = useRef<HTMLDivElement>(null);
 
     const [isInviteOpen, setIsInviteOpen] = useState(false);
+    useEffect(() => {
+        if (canCreateProject && new URLSearchParams(window.location.search).has('invite')) {
+            setIsInviteOpen(true);
+            window.history.replaceState(null, '', '/workspace');
+        }
+    }, [canCreateProject]);
     const [inviteToken, setInviteToken] = useState<string | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const notify = useToast();
@@ -190,7 +196,7 @@ export default function WorkspacePage() {
                     </p>
                 </div>
 
-                <div className="relative" ref={menuRef}>
+                {workspace?.members[0]?.role === "OWNER" && <div className="relative" ref={menuRef}>
                     <button
                         onClick={() => setMenuOpen(o => !o)}
                         className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-colors ${menuOpen ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-white border-zinc-200 text-zinc-500 hover:bg-zinc-50'}`}
@@ -216,7 +222,7 @@ export default function WorkspacePage() {
                             </motion.div>
                         )}
                     </AnimatePresence>
-                </div>
+                </div>}
             </header>
 
             <ConfirmDialog

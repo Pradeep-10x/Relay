@@ -1,4 +1,4 @@
-const allowedViews = /^\/(?:dashboard|workspace|notifications|settings|project\/[a-z0-9-]+)$/i;
+const allowedViews = /^\/(?:dashboard|workspace|notifications|settings|project\/[a-z0-9-]+(?:\?view=(?:board|whiteboard|members|analytics))?)$/i;
 
 export function readLastView(userId: string): { workspaceId: string; path: string } | null {
     try {

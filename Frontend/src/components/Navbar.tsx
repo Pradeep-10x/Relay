@@ -104,6 +104,7 @@ export function Navbar() {
                     <Search size={16} className="text-zinc-400 shrink-0" />
                     <input
                         type="text"
+                        disabled={!workspace}
                         aria-label="Search projects and issues" onKeyDown={event => { if (event.key === "Escape") setIsSearchOpen(false); }}
                         placeholder="Search work…"
                         value={searchTerm}

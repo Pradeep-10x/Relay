@@ -85,7 +85,7 @@ export default function OnboardingPage() {
                     if (previous.path.startsWith('/project/')) {
                         const response = await apiFetch(`/api/v1/project/${previous.workspaceId}/summaries`);
                         const projects = response.ok ? await response.json() : [];
-                        router.replace(projects.some((item: { id: string }) => previous.path === `/project/${item.id}`) ? previous.path : '/dashboard');
+                        router.replace(projects.some((item: { id: string }) => previous.path.split("?")[0] === `/project/${item.id}`) ? previous.path : '/dashboard');
                     } else router.replace(previous.path);
                 }
             } catch {

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../utils/ApiError.js";
 import { ZodError } from "zod";
+import { safeRequestPath } from "./logger.middleware.js";
 import { logger } from "../lib/logger.js";
 
 export const globalErrorHandler = (
@@ -51,7 +52,7 @@ export const globalErrorHandler = (
   }
 
   // Unknown errors — don't leak internals
-  logger.error({ err, path: req.path, method: req.method }, "Unhandled error");
+  logger.error({ err, path: safeRequestPath(req.path), method: req.method }, "Unhandled error");
 
   return res.status(500).json({
     success: false,

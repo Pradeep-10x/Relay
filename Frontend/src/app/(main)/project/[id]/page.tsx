@@ -20,18 +20,40 @@ const firaSans = Inter({
 });
 
 type TabType = 'board' | 'whiteboard' | 'members' | 'analytics';
+const tabsInURL = new Set(['board', 'whiteboard', 'members', 'analytics']);
 
 export default function ProjectMasterPage() {
     const params = useParams();
     const router = useRouter();
     const projectId = params.id as string;
-    const { projects } = useProjects();
+    const { projects, canCreateProject } = useProjects();
     const currentProject = projects.find(p => p.id === projectId);
 
     const [activeTab, setActiveTab] = useState<TabType>('board');
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const sync = () => {
+            const view = new URL(window.location.href).searchParams.get('view');
+            setActiveTab(view && tabsInURL.has(view) ? view as TabType : 'board');
+        };
+        sync();
+        window.addEventListener('popstate', sync);
+        return () => window.removeEventListener('popstate', sync);
+    }, [projectId]);
+
+    function selectTab(tab: TabType) {
+        const url = new URL(window.location.href);
+        if (tab === 'board') url.searchParams.delete('view');
+        else url.searchParams.set('view', tab);
+        url.searchParams.delete('issue');
+        window.history.replaceState(null, '', url);
+        setActiveTab(tab);
+        window.dispatchEvent(new Event('relay:view'));
+    }
+
 
     useEffect(() => {
         const onClick = (e: MouseEvent) => {
@@ -91,7 +113,7 @@ export default function ProjectMasterPage() {
                                 <button
                                     key={tab.id}
                                     aria-pressed={isActive}
-                                    onClick={() => setActiveTab(tab.id as TabType)}
+                                    onClick={() => selectTab(tab.id as TabType)}
                                     className={`shrink-0 relative flex items-center gap-2 px-3.5 py-1.5 text-[12.5px] font-medium transition-colors rounded-md ${
                                         isActive ? 'text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'
                                     }`}
@@ -114,7 +136,7 @@ export default function ProjectMasterPage() {
                     </div>
 
                     {/* Project actions menu */}
-                    <div className="relative" ref={menuRef}>
+                    {currentProject?.role === "OWNER" && canCreateProject && <div className="relative" ref={menuRef}>
                         <button
                             onClick={() => setMenuOpen(o => !o)}
                             className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-colors ${menuOpen ? 'bg-zinc-100 border-zinc-300 text-zinc-900' : 'bg-white border-zinc-200 text-zinc-500 hover:bg-zinc-50'}`}
@@ -140,7 +162,7 @@ export default function ProjectMasterPage() {
                                 </motion.div>
                             )}
                         </AnimatePresence>
-                    </div>
+                    </div>}
                     </div>
                 </div>
             </header>

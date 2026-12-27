@@ -91,7 +91,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     }, [issueId, reportError, onWorkspaceResolved]);
 
     const syncIssue = useCallback((change?: { issueId?: string }) => {
-        if (!change || change.issueId === issueId) void fetchIssue();
+        if (!change?.issueId || change.issueId === issueId) void fetchIssue();
     }, [fetchIssue, issueId]);
     useProjectEvents(issue?.projectId ?? null, 'issueChanged', syncIssue);
 

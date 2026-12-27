@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useRelaySocket } from '@/components/Realtime';
 import { apiFetch } from '@/lib/api';
 import { readLastView, saveLastView } from '@/lib/workspaceNavigation';
 
@@ -21,6 +22,7 @@ const NavigationContext = createContext<{
 
 export function WorkspaceNavigation({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
+    const socket = useRelaySocket();
     const [workspaceId, setWorkspaceId] = useState('');
     const [userId, setUserId] = useState('');
     const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -56,6 +58,31 @@ export function WorkspaceNavigation({ children }: { children: React.ReactNode })
         return () => window.removeEventListener('relay:workspace', sync);
     }, []);
 
+    useEffect(() => {
+        if (!socket || !workspaceId) return;
+        const refreshAccess = async () => {
+            try {
+                const response = await apiFetch('/api/v1/workspace');
+                if (!response.ok) return;
+                const { workspaces: available }: { workspaces: Workspace[] } = await response.json();
+                if (localStorage.getItem('activeWorkspaceId') !== workspaceId) return;
+                setWorkspaces(available);
+                if (!available.some(item => item.id === workspaceId)) {
+                    localStorage.removeItem('activeWorkspaceId');
+                    if (!window.location.pathname.startsWith('/issue/')) window.location.replace('/onboarding');
+                    else {
+                        setWorkspaceId('');
+                        setProjects([]);
+                    }
+                }
+            } catch {
+                // A later reconnect will recheck access.
+            }
+        };
+        socket.on('connect', refreshAccess);
+        return () => { socket.off('connect', refreshAccess); };
+    }, [socket, workspaceId]);
+
     const refreshProjects = useCallback(async () => {
         if (!workspaceId) return;
         try {
@@ -75,11 +102,16 @@ export function WorkspaceNavigation({ children }: { children: React.ReactNode })
 
     useEffect(() => {
         if (!userId || !workspace) return;
-        const previous = readLastView(userId);
-        if (pathname.startsWith('/project/') && !projects.some(p => pathname === `/project/${p.id}`)) return;
-        if (previous?.workspaceId !== workspace.id || previous.path !== pathname) {
-            saveLastView(userId, workspace.id, pathname);
-        }
+        const remember = () => {
+            const previous = readLastView(userId);
+            if (pathname.startsWith('/project/') && !projects.some(p => pathname === `/project/${p.id}`)) return;
+            const view = pathname.startsWith('/project/') ? new URLSearchParams(window.location.search).get('view') : null;
+            const path = view ? `${pathname}?view=${view}` : pathname;
+            if (previous?.workspaceId !== workspace.id || previous.path !== path) saveLastView(userId, workspace.id, path);
+        };
+        remember();
+        window.addEventListener('relay:view', remember);
+        return () => window.removeEventListener('relay:view', remember);
     }, [pathname, projects, userId, workspace]);
 
     return <NavigationContext.Provider value={{
