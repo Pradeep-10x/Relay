@@ -8,7 +8,8 @@ import {
     ArrowUpDown, ChevronDown, MessageSquare, Flag, Check,
     Circle, CircleDashed, CircleDot, CircleCheck, CircleSlash, Loader,
 } from 'lucide-react';
-import { useKanban } from '@/hooks/useKanban';
+import { QuickIssue } from '@/components/QuickIssue';
+import { useKanban, type Issue } from '@/hooks/useKanban';
 import { useIssuePanel } from '@/hooks/useIssuePanel';
 import { IssueSlideOver } from '@/components/IssueSlideOver';
 import { CreateIssueModal } from '@/components/CreateIssueModal';
@@ -48,7 +49,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
 
     const issueChanged = useRef(false);
     const markChanged = useCallback(() => { issueChanged.current = true; }, []);
-    const { data, isLoading, error, moveIssue, refresh } = useKanban(projectId);
+    const { data, isLoading, error, moveStatus, moveIssue, refresh } = useKanban(projectId);
 
     const [selectedIssueId, setSelectedIssueId] = useIssuePanel();
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -62,6 +63,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
     const [filterAssignee, setFilterAssignee] = useState<string>('ALL');
     const [filterDate, setFilterDate] = useState<'ALL' | 'OVERDUE' | 'TODAY' | 'UPCOMING'>('ALL');
     const [ordering, setOrdering] = useState<Ordering>('MANUAL');
+    const [dragging, setDragging] = useState<Issue | null>(null);
 
     const activeFilterCount = (filterAssignee !== 'ALL' ? 1 : 0) + (filterDate !== 'ALL' ? 1 : 0);
 
@@ -119,16 +121,20 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
         return filtered;
     }, [data, filterAssignee, filterDate, ordering]);
 
+    const manual = ordering === 'MANUAL' && activeFilterCount === 0;
+
     const onDragEnd = (result: DropResult) => {
+        setDragging(null);
         if (!result.destination || !data) return;
-        const sourceColumn = result.source.droppableId;
-        const destColumn = result.destination.droppableId;
-        const issueId = result.draggableId;
-        if (sourceColumn === destColumn && result.source.index === result.destination.index) return;
-        const newState = data.states.find(s => s.name === destColumn);
-        if (newState) {
-            moveIssue(issueId, newState.id, newState.name, sourceColumn, result.destination.index);
-        }
+        const sourceName = result.source.droppableId;
+        const targetName = result.destination.droppableId;
+        const index = result.destination.index;
+        const issue = data.board[sourceName].find(card => card.id === result.draggableId);
+        const target = data.states.find(state => state.name === targetName);
+        if (!issue || !target || !issue.allowedStateIds.includes(target.id)) return;
+        if (sourceName === targetName && (!manual || result.source.index === index)) return;
+        const anchor = manual ? data.board[targetName].filter(card => card.id !== issue.id)[index]?.id ?? null : undefined;
+        void moveIssue(issue, target, sourceName, index, anchor);
     };
 
     // ── Loading skeleton ──
@@ -221,6 +227,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                 />
 
                 <div className="ml-auto flex items-center gap-2 text-[12px] text-zinc-400 dark:text-zinc-500">
+                    <span role="status">{moveStatus || (manual ? '' : 'Clear filters and choose Manual to reorder')}</span>
                     <span className="font-medium">
                         {data.states.reduce((n, s) => n + (filteredBoard[s.name]?.length || 0), 0)} issues
                     </span>
@@ -264,9 +271,11 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
 
             {/* ── Board ── */}
             <main className="flex-1 min-h-0 min-w-0 overflow-x-auto overflow-y-hidden custom-scrollbar px-6 pb-6 pt-1">
-                <DragDropContext onDragEnd={onDragEnd}>
+                <DragDropContext onDragEnd={onDragEnd} onDragStart={event => {
+                    setDragging(data.board[event.source.droppableId].find(issue => issue.id === event.draggableId) ?? null);
+                }}>
                     <div className="flex h-full items-start w-full gap-5">
-                        {data.states.map((state: any, index: number) => {
+                        {data.states.map(state => {
                             const issues = filteredBoard[state.name] || [];
                             const meta = metaFor(state.name);
                             const StatusIcon = meta.Icon;
@@ -284,7 +293,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                                                 {issues.length}
                                             </span>
                                         </div>
-                                        <div className="flex items-center gap-0.5 opacity-0 group-hover/col:opacity-100 transition-opacity">
+                                        {state.name === 'OPEN' && <div className="flex items-center gap-0.5">
                                             <button
                                                 onClick={() => setIsCreateModalOpen(true)}
                                                 className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-md p-1 transition-colors"
@@ -292,20 +301,20 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                                             >
                                                 <Plus size={15} />
                                             </button>
-                                            <button className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 rounded-md p-1 transition-colors">
-                                                <MoreHorizontal size={15} />
-                                            </button>
-                                        </div>
+                                        </div>}
                                     </div>
 
-                                    {/* Droppable */}
-                                    <Droppable droppableId={state.name}>
+                                    {state.name === 'OPEN' && <QuickIssue projectId={projectId} onCreated={id => {
+                                        void refresh();
+                                        setSelectedIssueId(id);
+                                    }} />}
+                                    <Droppable droppableId={state.name} isDropDisabled={!!dragging && !dragging.allowedStateIds.includes(state.id)}>
                                         {(provided, snapshot) => (
                                             <div
                                                 ref={provided.innerRef}
                                                 {...provided.droppableProps}
                                                 className={`flex-1 overflow-y-auto custom-scrollbar rounded-xl p-1 -m-1 min-h-[120px] transition-colors ${
-                                                    snapshot.isDraggingOver ? 'bg-zinc-100/70 dark:bg-zinc-900/40' : ''
+                                                    dragging ? dragging.allowedStateIds.includes(state.id) ? 'bg-emerald-50' : 'opacity-50' : snapshot.isDraggingOver ? 'bg-zinc-100' : ''
                                                 }`}
                                             >
                                                 <div className="flex flex-col gap-2.5 pb-8">
@@ -323,7 +332,7 @@ export function KanbanBoardView({ projectId }: { projectId: string }) {
                                                     ))}
                                                     {provided.placeholder}
 
-                                                    {issues.length === 0 && !snapshot.isDraggingOver && (
+                                                    {state.name === 'OPEN' && issues.length === 0 && !snapshot.isDraggingOver && (
                                                         <button
                                                             onClick={() => setIsCreateModalOpen(true)}
                                                             className="mt-1 flex items-center gap-2 text-[12.5px] text-zinc-400 dark:text-zinc-600 hover:text-zinc-600 dark:hover:text-zinc-400 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 px-3 py-2.5 transition-colors"
@@ -525,6 +534,10 @@ function IssueCard({ issue, provided, isDragging, onClick }: any) {
                     title={firstName}
                     className="w-6 h-6 rounded-full overflow-hidden ring-2 ring-white dark:ring-zinc-950 bg-zinc-100 dark:bg-zinc-900 shrink-0"
                 >
+                    {issue.blockedBy?.[0] && <a href={`/issue/${issue.blockedBy[0].blocker.id}`}
+                        className="text-xs font-medium text-rose-700 underline" onClick={event => event.stopPropagation()}>
+                        Blocked by {issue.blockedBy[0].blocker.key}
+                    </a>}
                     {issue.assignee ? (
                         <img src={avatar} alt={issue.assignee.name} className="w-full h-full object-cover" />
                     ) : (

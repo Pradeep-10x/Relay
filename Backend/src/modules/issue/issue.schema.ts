@@ -16,6 +16,8 @@ export const createIssueSchema = z.object({
 
 export const updateIssueStateSchema = z.object({
   targetStateId: z.string().min(1, "Target State ID is required"),
+  beforeIssueId: z.string().min(1).nullable().optional(),
+  version: z.number().int().positive().optional(),
 });
 
 export const addDependencySchema = z.object({
@@ -23,6 +25,7 @@ export const addDependencySchema = z.object({
 });
 
 export const updateIssueSchema = z.object({
+  version: z.number().int().positive().optional(),
   title: z.string().min(1, "Title is required").max(100).optional(),
   description: z.string().optional(),
   priority: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),

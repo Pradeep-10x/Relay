@@ -1,10 +1,11 @@
 import { useToast } from '@/components/providers';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, UserPlus, Activity, ChevronDown, Plus, Trash2, Pencil, Check, Search, Link2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatDistanceToNow } from 'date-fns';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
+import { useProjectEvents } from '@/hooks/useProjectEvents';
 import { useUser } from '@/hooks/useUser';
 
 interface IssueSlideOverProps {
@@ -55,6 +56,8 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     // Description
     const [isEditingDesc, setIsEditingDesc] = useState(false);
     const [editDescription, setEditDescription] = useState('');
+    const [draftVersion, setDraftVersion] = useState<number | null>(null);
+    const issueReads = useRef(0);
 
     // Dependencies
     const [showDepPicker, setShowDepPicker] = useState(false);
@@ -65,18 +68,29 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
     const { members } = useProjectMembers(issue?.projectId || '');
 
     const fetchIssue = useCallback(async () => {
+        const sequence = ++issueReads.current;
         try {
-            const res = await request(`/api/v1/issues/${issueId}`);
+            const res = await apiFetch(`/api/v1/issues/${issueId}`);
+            if (sequence !== issueReads.current) return;
+            if (!res.ok) {
+                if (res.status === 403 || res.status === 404) setIssue(null);
+                throw new Error(res.status === 403 ? 'You no longer have access to this issue.' : 'Couldn’t load this issue.');
+            }
             const data = await res.json();
+            if (sequence !== issueReads.current) return;
             setIssue(data);
             if (data.project?.workspaceId) onWorkspaceResolved?.(data.project.workspaceId);
-            setEditDescription(data.description || '');
         } catch (err) {
-            reportError(err);
+            if (sequence === issueReads.current) reportError(err);
         } finally {
-            setIsLoading(false);
+            if (sequence === issueReads.current) setIsLoading(false);
         }
-    }, [issueId, request, reportError, onWorkspaceResolved]);
+    }, [issueId, reportError, onWorkspaceResolved]);
+
+    const syncIssue = useCallback((change?: { issueId?: string }) => {
+        if (!change || change.issueId === issueId) void fetchIssue();
+    }, [fetchIssue, issueId]);
+    useProjectEvents(issue?.projectId ?? null, 'issueChanged', syncIssue);
 
     useEffect(() => { fetchIssue(); }, [fetchIssue]);
     useEffect(() => {
@@ -125,11 +139,14 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
             await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ description: editDescription })
+                body: JSON.stringify({ description: editDescription, version: draftVersion ?? issue.version })
             });
-            setIssue((prev: any) => ({ ...prev, description: editDescription }));
             setIsEditingDesc(false);
-        } catch (err) { reportError(err); }
+            await fetchIssue();
+        } catch (err) {
+            reportError(err);
+            await fetchIssue();
+        }
     };
 
     const handleUpdateAssignee = async (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -139,14 +156,9 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
             await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ assigneeId: targetAssigneeId })
+                body: JSON.stringify({ assigneeId: targetAssigneeId, version: issue.version })
             });
-            if (!targetAssigneeId) {
-                setIssue((prev: any) => ({ ...prev, assignee: null, assigneeId: null }));
-            } else {
-                const member = members.find((m: any) => m.userId === targetAssigneeId);
-                if (member) setIssue((prev: any) => ({ ...prev, assignee: member.user, assigneeId: targetAssigneeId }));
-            }
+            await fetchIssue();
         } catch (err) { reportError(err); }
     };
 
@@ -155,9 +167,9 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
             await request(`/api/v1/issues/${issueId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ priority: newPriority })
+                body: JSON.stringify({ priority: newPriority, version: issue.version })
             });
-            setIssue((prev: any) => ({ ...prev, priority: newPriority }));
+            await fetchIssue();
         } catch (err) { reportError(err); }
     };
 
@@ -169,9 +181,9 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                 await request(`/api/v1/issues/${issueId}/state`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ targetStateId })
+                    body: JSON.stringify({ targetStateId, version: issue.version })
                 });
-                setIssue((prev: any) => ({ ...prev, state: stateObj, stateId: targetStateId }));
+                await fetchIssue();
             } catch (err) { reportError(err); }
         }
     };
@@ -285,7 +297,7 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                         <h3 className="text-[13px] font-semibold text-zinc-900">Description</h3>
                                         {!isEditingDesc && (
                                             <button
-                                                onClick={() => setIsEditingDesc(true)}
+                                                onClick={() => { setEditDescription(issue.description ?? ''); setDraftVersion(issue.version); setIsEditingDesc(true); }}
                                                 className="opacity-0 group-hover:opacity-100 text-[12px] font-medium text-zinc-500 hover:text-zinc-800 transition-all"
                                             >
                                                 Edit
@@ -295,6 +307,11 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
 
                                     {isEditingDesc ? (
                                         <div className="space-y-3">
+                                            {draftVersion !== issue.version && <div role="status" className="rounded bg-amber-50 p-2 text-xs text-amber-900">
+                                                A teammate updated this issue. Your draft is still here.
+                                                <p className="my-1">Current description: {issue.description || 'No description'}</p>
+                                                <button type="button" onClick={() => setDraftVersion(issue.version)} className="font-semibold underline">Use latest version with my draft</button>
+                                            </div>}
                                             <textarea
                                                 value={editDescription}
                                                 onChange={(e) => setEditDescription(e.target.value)}
@@ -303,12 +320,12 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                             />
                                             <div className="flex items-center justify-end gap-2">
                                                 <button onClick={() => { setIsEditingDesc(false); setEditDescription(issue.description || ''); }} className="px-3 py-1.5 text-[12.5px] font-medium text-zinc-500 hover:text-zinc-800">Cancel</button>
-                                                <button onClick={handleSaveDescription} className="px-3.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[12.5px] font-medium">Save</button>
+                                                <button onClick={handleSaveDescription} disabled={draftVersion !== issue.version} className="px-3.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[12.5px] font-medium">Save</button>
                                             </div>
                                         </div>
                                     ) : (
                                         <div
-                                            onClick={() => setIsEditingDesc(true)}
+                                            onClick={() => { setEditDescription(issue.description ?? ''); setDraftVersion(issue.version); setIsEditingDesc(true); }}
                                             className="text-[14px] text-zinc-600 leading-relaxed min-h-[64px] whitespace-pre-wrap cursor-text hover:bg-zinc-50 p-2 -mx-2 rounded-lg transition-colors"
                                         >
                                             {issue.description || <span className="text-zinc-400">No description provided. Click to add one.</span>}
@@ -475,6 +492,21 @@ export function IssueSlideOver({ issueId, onClose, onIssueChanged, availableStat
                                                 {members.map((m: any) => <option key={m.userId} value={m.userId}>{m.user.name}</option>)}
                                             </select>
                                         </SelectShell>
+                                    </Field>
+
+                                    <Field label="Due date">
+                                        <input aria-label="Due date" type="date" value={issue.dueDate ? new Date(issue.dueDate).toLocaleDateString('sv-SE') : ''}
+                                            onChange={async event => {
+                                                const value = event.target.value;
+                                                try {
+                                                    await request(`/api/v1/issues/${issueId}`, {
+                                                        method: 'PATCH',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ dueDate: value ? new Date(`${value}T23:59:59`).toISOString() : null, version: issue.version }),
+                                                    });
+                                                    await fetchIssue();
+                                                } catch (error) { reportError(error); }
+                                            }} className="w-full rounded border border-zinc-200 p-2 text-sm" />
                                     </Field>
 
                                     {/* Reporter */}

@@ -1,3 +1,4 @@
+import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { useToast } from '@/components/providers';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -20,6 +21,9 @@ interface CreateIssueModalProps {
 
 export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: CreateIssueModalProps) {
     const notify = useToast();
+    const { members } = useProjectMembers(isOpen ? projectId : null);
+    const [assigneeId, setAssigneeId] = useState('');
+    const [dueDate, setDueDate] = useState('');
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [priority, setPriority] = useState<'LOW'|'MEDIUM'|'HIGH'>('MEDIUM');
@@ -40,7 +44,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
             const res = await apiFetch(`/api/v1/projects/${projectId}/issues`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, description, priority })
+                body: JSON.stringify({ title: title.trim(), description, priority, assigneeId: assigneeId || undefined, dueDate: dueDate ? new Date(`${dueDate}T23:59:59`).toISOString() : null })
             });
 
             if (res.ok) {
@@ -48,6 +52,8 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                 setTitle('');
                 setDescription('');
                 setPriority('MEDIUM');
+                setAssigneeId('');
+                setDueDate('');
                 if (onSuccess) onSuccess();
                 onClose();
             } else {
@@ -111,6 +117,17 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                             />
                         </div>
 
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="grid gap-1 text-xs font-semibold">Assignee
+                                <select value={assigneeId} onChange={event => setAssigneeId(event.target.value)} className="rounded border bg-white p-2 text-sm">
+                                    <option value="">Unassigned</option>
+                                    {members.map(member => <option key={member.userId} value={member.userId}>{member.user.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="grid gap-1 text-xs font-semibold">Due date
+                                <input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} className="rounded border bg-white p-2 text-sm" />
+                            </label>
+                        </div>
                         <div className="space-y-2">
                             <label className="text-[12px] font-medium text-zinc-600">Description</label>
                             <textarea

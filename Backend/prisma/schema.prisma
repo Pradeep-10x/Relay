@@ -129,6 +129,7 @@ model Issue {
   description       String?
   priority          IssuePriority
   version           Int               @default(1)
+  position          Int               @default(0)
   projectId         String
   reporterId        String
   assigneeId        String?
@@ -154,6 +155,7 @@ model Issue {
   @@index([dueDate])
   // Board/analytics queries almost always filter by project AND isDeleted.
   @@index([projectId, isDeleted])
+  @@index([projectId, stateId, position])
 }
 
 model WorkflowState {

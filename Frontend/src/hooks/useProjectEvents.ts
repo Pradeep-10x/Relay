@@ -1,5 +1,8 @@
+import type { Socket } from 'socket.io-client';
 import { useEffect } from 'react';
 import { useRelaySocket } from '@/components/Realtime';
+
+const subscribers = new WeakMap<Socket, Map<string, number>>();
 
 type Change = { projectId: string; issueId?: string };
 
@@ -11,6 +14,9 @@ export function useProjectEvents(
     const socket = useRelaySocket();
     useEffect(() => {
         if (!socket || !projectId) return;
+        const watched = subscribers.get(socket) ?? new Map<string, number>();
+        subscribers.set(socket, watched);
+        watched.set(projectId, (watched.get(projectId) ?? 0) + 1);
         let active = true;
         const watch = () => socket.timeout(5000).emit('watchProject', projectId, () => {
             if (active) onChange();
@@ -25,7 +31,12 @@ export function useProjectEvents(
             active = false;
             socket.off(event, handle);
             socket.off('connect', watch);
-            if (socket.connected) socket.emit('unwatchProject', projectId);
+            const remaining = (watched.get(projectId) ?? 1) - 1;
+            if (remaining) watched.set(projectId, remaining);
+            else {
+                watched.delete(projectId);
+                if (socket.connected) socket.emit('unwatchProject', projectId);
+            }
         };
     }, [socket, projectId, event, onChange]);
 }

@@ -1,3 +1,4 @@
+import { emitProjectChange } from "../../lib/socket.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { createNotificationService } from "../notification/notification.services.js";
@@ -64,6 +65,7 @@ export const createCommentService = async (
       );
      }
 
+     emitProjectChange("issueChanged", issue.projectId, issueId);
      return comment;
     };
     
@@ -105,15 +107,17 @@ export const editCommentService = async (
       throw new ApiError(404, "Comment not found");
     }
 
-    await requireIssueMember(comment.issueId, userId);
+    const issue = await requireIssueMember(comment.issueId, userId);
     if (comment.userId !== userId) {
       throw new ApiError(403, "You can edit only your comments");
     }
 
-    return await prisma.issueComment.update({
+    const updated = await prisma.issueComment.update({
       where: { id: commentId },
       data: { content , edited: true},
     });
+    emitProjectChange("issueChanged", issue.projectId, comment.issueId);
+    return updated;
   };
 
 export const deleteCommentService = async (
@@ -127,13 +131,15 @@ export const deleteCommentService = async (
       throw new ApiError(404, "Comment not found");
     }
 
-    await requireIssueMember(comment.issueId, userId);
+    const issue = await requireIssueMember(comment.issueId, userId);
     if (comment.userId !== userId) {
       throw new ApiError(403, "You can delete only your comments");
     }
 
-    return await prisma.issueComment.update({
+    const updated = await prisma.issueComment.update({
       where: { id: commentId },
       data: { deleted: true },
     });
+    emitProjectChange("issueChanged", issue.projectId, comment.issueId);
+    return updated;
   };

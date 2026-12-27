@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
-import { getCache , setCache } from "../../utils/cache.js";
+import { canMoveIssue } from "../issue/issueWorkflow.js";
 
 export const getKanbanBoardService = async (projectId : string , userId : string) => {
 
@@ -18,23 +18,24 @@ export const getKanbanBoardService = async (projectId : string , userId : string
     throw new ApiError(403, "User is not a member of this project");
   }
 
-  const cacheKey = `board:${projectId}`;
-  const cached = await getCache(cacheKey);
-  if (cached)
-    return cached;
-
   const states = await prisma.workflowState.findMany({
     where: { projectId },
     orderBy: { order: "asc" }
   });
 
+  const transitions = await prisma.workflowTransition.findMany({ where: { projectId } });
   const issues = await prisma.issue.findMany({
+    orderBy: [{ position: "asc" }, { id: "asc" }],
     where: {
       projectId,
       isDeleted: false
     },
     include: {
       state: true,
+      blockedBy: {
+        where: { blocker: { isDeleted: false, state: { name: { not: "DONE" } } } },
+        select: { blocker: { select: { id: true, key: true } } },
+      },
       assignee: {
         select: {
           id: true,
@@ -52,7 +53,7 @@ export const getKanbanBoardService = async (projectId : string , userId : string
         },
       },
       _count: {
-        select: { issueComments: true },
+        select: { issueComments: { where: { deleted: false } } },
       },
     },
   });
@@ -69,11 +70,16 @@ export const getKanbanBoardService = async (projectId : string , userId : string
     if (state) {
       const columnList = board[state.name];
       if (columnList) {
-        columnList.push(issue);
+        columnList.push({
+        ...issue,
+        allowedStateIds: states.filter(target =>
+          canMoveIssue(transitions, membership.role, state.id, target.id) &&
+          (target.name !== "DONE" || issue.blockedBy.length === 0 || target.id === state.id)
+        ).map(target => target.id),
+      });
       }
     }
   });
   const result = { board, states: states.map(s => ({ id: s.id, name: s.name })) };
-  await setCache(cacheKey, result, 30);
   return result;
 };

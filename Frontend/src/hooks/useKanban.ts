@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '@/components/providers';
 import { apiFetch } from '@/lib/api';
+import { useProjectEvents } from '@/hooks/useProjectEvents';
 
 export interface WorkflowState {
     id: string;
@@ -12,12 +13,11 @@ export interface Issue {
     key: string;
     title: string;
     priority: string;
-    assignee: {
-        id: string;
-        name: string;
-        avatar: string | null;
-    } | null;
+    assignee: { id: string; name: string; username: string; avatar: string | null } | null;
     stateId: string;
+    version: number;
+    allowedStateIds: string[];
+    blockedBy: { blocker: { id: string; key: string } }[];
     [key: string]: any;
 }
 
@@ -31,80 +31,69 @@ export function useKanban(projectId: string | null) {
     const [data, setData] = useState<KanbanData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [moveStatus, setMoveStatus] = useState('');
+    const requests = useRef(0);
+    const saving = useRef(false);
 
-    const fetchBoard = useCallback(async () => {
+    const refresh = useCallback(async () => {
         if (!projectId) return;
-        setError(null);
-        setData(null);
-        setIsLoading(true);
+        const sequence = ++requests.current;
         try {
             const res = await apiFetch(`/api/v1/projects/${projectId}/kanban`);
-            if (res.ok) {
-                const responseData = await res.json();
-                setData(responseData);
-            } else {
-                setError('Failed to load board');
+            if (!res.ok) {
+                if (sequence === requests.current && res.status === 403) setData(null);
+                throw new Error(res.status === 403 ? 'You no longer have access to this project.' : 'Couldn’t load the board.');
             }
-        } catch (err: any) {
-            console.error("Failed to fetch Kanban board", err);
-            setError(err.message);
+            const board = await res.json();
+            if (sequence === requests.current) {
+                setData(board);
+                setError(null);
+            }
+        } catch (failure) {
+            if (sequence === requests.current) setError(failure instanceof Error ? failure.message : 'Couldn’t load the board.');
         } finally {
-            setIsLoading(false);
+            if (sequence === requests.current) setIsLoading(false);
         }
     }, [projectId]);
 
     useEffect(() => {
-        fetchBoard();
-    }, [fetchBoard]);
+        void refresh();
+        return () => { requests.current++; };
+    }, [refresh]);
+    useProjectEvents(projectId, 'issueChanged', refresh);
 
-    const moveIssue = async (issueId: string, newStateId: string, newStateName: string, sourceStateName: string, destinationIndex: number) => {
-        if (!data) return;
-
-        // Optimistic UI Update
-        setData(prev => {
-            if (!prev) return prev;
-            
-            const sourceColumn = [...prev.board[sourceStateName]];
-            const destColumn = sourceStateName === newStateName ? sourceColumn : [...prev.board[newStateName]];
-            
-            const issueIndex = sourceColumn.findIndex(i => i.id === issueId);
-            if (issueIndex === -1) return prev;
-            
-            const [movedIssue] = sourceColumn.splice(issueIndex, 1);
-            const moved = { ...movedIssue, stateId: newStateId, state: { id: newStateId, name: newStateName } };
-            
-            destColumn.splice(destinationIndex, 0, moved);
-            
-            return {
-                ...prev,
-                board: {
-                    ...prev.board,
-                    [sourceStateName]: sourceColumn,
-                    [newStateName]: destColumn
-                }
-            };
+    async function moveIssue(issue: Issue, targetState: WorkflowState, sourceName: string, index: number, beforeIssueId?: string | null) {
+        if (saving.current) return;
+        saving.current = true;
+        setMoveStatus('Saving…');
+        setData(previous => {
+            if (!previous) return previous;
+            const source = previous.board[sourceName].filter(card => card.id !== issue.id);
+            const target = sourceName === targetState.name ? source : [...previous.board[targetState.name]];
+            target.splice(index, 0, { ...issue, stateId: targetState.id, state: targetState });
+            return { ...previous, board: { ...previous.board, [sourceName]: source, [targetState.name]: target } };
         });
 
-        if (sourceStateName === newStateName) return;
-
-        // Backend Update
         try {
-            const res = await apiFetch(`/api/v1/issues/${issueId}/state`, {
+            const response = await apiFetch(`/api/v1/issues/${issue.id}/state`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ targetStateId: newStateId })
+                body: JSON.stringify({ targetStateId: targetState.id, beforeIssueId, version: issue.version }),
             });
-
-            if (!res.ok) {
-                const result = await res.json().catch(() => null);
-                notify({ type: 'error', text: result?.message || 'Couldn’t move this issue.' });
-                await fetchBoard();
+            if (!response.ok) {
+                const failure = await response.json().catch(() => null);
+                throw new Error(failure?.message ?? 'Couldn’t move the issue.');
             }
-        } catch {
-            notify({ type: 'error', text: 'Couldn’t move this issue. Check your connection and try again.' });
-            await fetchBoard();
+            await refresh();
+            setMoveStatus('Saved');
+        } catch (failure) {
+            await refresh();
+            setMoveStatus('Move failed');
+            notify({ type: 'error', text: failure instanceof Error ? failure.message : 'Couldn’t move the issue.' });
+        } finally {
+            saving.current = false;
         }
-    };
+    }
 
-    return { data, isLoading, error, moveIssue, refresh: fetchBoard };
+    return { data, isLoading, error, moveStatus, moveIssue, refresh };
 }

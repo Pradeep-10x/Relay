@@ -47,12 +47,12 @@ export const selfAssignIssue = async (req: Request, res: Response) => {
 
 export const updateIssueState = async (req: Request, res: Response) => {
   const { issueId } = issueParamsSchema.parse(req.params);
-  const { targetStateId } = updateIssueStateSchema.parse(req.body);
+  const { targetStateId, beforeIssueId, version } = updateIssueStateSchema.parse(req.body);
 
   const issue = await updateIssueStateService(
     issueId as string,
     req.user!.id,
-    targetStateId
+    targetStateId, beforeIssueId, version
   );
 
   res.json(issue);
@@ -94,7 +94,7 @@ export const getIssueActivity = async (req: Request, res: Response) => {
 
 export const updateIssue = async (req: Request, res: Response) => {
   const { issueId } = issueParamsSchema.parse(req.params);
-  const { title, description, priority, assigneeId, dueDate } = updateIssueSchema.parse(req.body);
+  const { title, description, priority, assigneeId, dueDate, version } = updateIssueSchema.parse(req.body);
 
   const updateData: any = {};
   if (title !== undefined) updateData.title = title;
@@ -106,7 +106,7 @@ export const updateIssue = async (req: Request, res: Response) => {
    const updatedIssue = await updateIssueService(
     issueId as string,
     req.user!.id,
-    updateData
+    updateData, version
    );
 
    res.json({message : " Issue updated Successfully", isssue : updatedIssue,});

@@ -51,15 +51,13 @@ export function initSocket(server: HttpServer) {
     void socket.join(socket.data.userId);
     const timer = setTimeout(() => socket.disconnect(), Math.max(0, socket.data.expiresAt - Date.now()));
     socket.on("disconnect", () => clearTimeout(timer));
-    let generation = 0;
-    let room: string | undefined;
+    const watched = new Map<string, object>();
 
     socket.on("watchProject", async (projectId: string, reply?: (ok: boolean) => void) => {
       const ack = typeof reply === "function" ? reply : () => {};
-      const request = ++generation;
-      if (room) await socket.leave(room);
-      room = undefined;
-      if (typeof projectId !== "string" || projectId.length > 128) return ack(false);
+      if (typeof projectId !== "string" || projectId.length > 128 || (!watched.has(projectId) && watched.size >= 8)) return ack(false);
+      const request = {};
+      watched.set(projectId, request);
       try {
         const membership = await prisma.projectMember.findFirst({
           where: {
@@ -68,21 +66,22 @@ export function initSocket(server: HttpServer) {
           },
           select: { userId: true },
         });
-        if (!membership || !socket.connected || request !== generation) return ack(false);
-        room = projectRoom(projectId);
-        await socket.join(room);
+        if (!socket.connected || watched.get(projectId) !== request) return ack(false);
+        if (!membership) {
+          watched.delete(projectId);
+          await socket.leave(projectRoom(projectId));
+          return ack(false);
+        }
+        await socket.join(projectRoom(projectId));
         ack(true);
       } catch (error) {
+        if (watched.get(projectId) === request) watched.delete(projectId);
         logger.warn({ err: error }, "Project subscription failed");
         ack(false);
       }
     });
     socket.on("unwatchProject", (projectId: string) => {
-      if (room === projectRoom(projectId)) {
-        ++generation;
-        void socket.leave(room);
-        room = undefined;
-      }
+      if (watched.delete(projectId)) void socket.leave(projectRoom(projectId));
     });
   });
 }

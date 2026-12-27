@@ -10,6 +10,10 @@ export const globalErrorHandler = (
   res: Response,
   _next: NextFunction
 ) => {
+  const parseError = err as { type?: string };
+  if (parseError.type === "entity.parse.failed") return res.status(400).json({ message: "Invalid JSON body." });
+  if (parseError.type === "entity.too.large") return res.status(413).json({ message: "Request body is too large." });
+
   // Zod validation errors
   if (err instanceof ZodError) {
     return res.status(400).json({

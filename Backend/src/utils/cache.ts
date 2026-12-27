@@ -1,15 +1,28 @@
 import { redis } from "../lib/redis.js";
+import { logger } from "../lib/logger.js";
 
-export const getCache = async (key : string) => {
-    const cached = await redis.get(key);
-    if(!cached) return null;
-    return JSON.parse(cached);
+export async function getCache(key: string) {
+  try {
+    const value = await redis.get(key);
+    return value ? JSON.parse(value) : null;
+  } catch (error) {
+    logger.warn({ err: error, key }, "Cache read failed");
+    return null;
+  }
 }
 
-export const setCache = async (key : string , value : any , ttl : number = 30) => {
-    await redis.set(key , JSON.stringify(value) , "EX" , ttl);
+export async function setCache(key: string, value: unknown, ttl = 30) {
+  try {
+    await redis.set(key, JSON.stringify(value), "EX", ttl);
+  } catch (error) {
+    logger.warn({ err: error, key }, "Cache write failed");
+  }
 }
 
-export const deleteCache = async (key : string) => {
+export async function deleteCache(key: string) {
+  try {
     await redis.del(key);
+  } catch (error) {
+    logger.warn({ err: error, key }, "Cache invalidation failed");
+  }
 }

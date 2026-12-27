@@ -2,8 +2,15 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { IssuePriority } from "@prisma/client";
 import { createNotificationService } from "../notification/notification.services.js";
-import { NotificationType } from "@prisma/client";
+import { emitProjectChange } from "../../lib/socket.js";
+import { lockWorkspace } from "../../lib/workspaceLock.js";
+import { canMoveIssue, nextIssuePosition, positionBefore } from "./issueWorkflow.js";
 import { getCache, setCache , deleteCache } from "../../utils/cache.js";
+export async function publishIssueChange(projectId: string, issueId: string) {
+  await deleteCache(`analytics:${projectId}`);
+  emitProjectChange("issueChanged", projectId, issueId);
+}
+
 export const createIssueService = async (
   projectId: string,
   userId: string,
@@ -13,7 +20,10 @@ export const createIssueService = async (
   assigneeId?: string,
   dueDate?: Date
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const issue = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.findUnique({ where: { id: projectId }, select: { workspaceId: true } });
+    if (!project) throw new ApiError(404, "Project not found");
+    await lockWorkspace(tx, project.workspaceId);
 
     const membership = await tx.projectMember.findUnique({
       where: {
@@ -75,19 +85,23 @@ export const createIssueService = async (
         dueDate: dueDate ?? null,
         stateId: openState.id,
         version: 1,
+        position: await nextIssuePosition(tx, projectId, openState.id),
       },
     });
-    await deleteCache(`board:${projectId}`);
-    await deleteCache(`analytics:${projectId}`);
     return issue;
   });
+  await publishIssueChange(projectId, issue.id);
+  if (assigneeId && assigneeId !== userId) {
+    await createNotificationService(assigneeId, "ISSUE_ASSIGNED", issue.id);
+  }
+  return issue;
 };
 
 export const selfAssignIssueService = async (
   issueId: string,
   userId: string
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const projectId = await prisma.$transaction(async (tx) => {
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true, assigneeId: true, version: true },
@@ -136,133 +150,80 @@ export const selfAssignIssueService = async (
     });
 
 
-    return { success: true };
+    return issue.projectId;
   });
+  await publishIssueChange(projectId, issueId);
+  return { success: true };
 };
 
 export const updateIssueStateService = async (
   issueId: string,
   userId: string,
-  targetStateId: string
+  targetStateId: string,
+  beforeIssueId?: string | null,
+  expectedVersion?: number,
 ) => {
-  return prisma.$transaction(async (tx) => {
-    const issue = await tx.issue.findUnique({
-      where: { id: issueId },
-      select: {
-        id: true,
-        projectId: true,
-        stateId: true,
-        version: true,
-      },
+  const result = await prisma.$transaction(async tx => {
+    const workspace = await tx.issue.findFirst({
+      where: { id: issueId, isDeleted: false },
+      select: { project: { select: { workspaceId: true } } },
     });
-
-    if (!issue) {
-      throw new ApiError(404, "Issue not found");
-    }
-
+    if (!workspace) throw new ApiError(404, "Issue not found");
+    await lockWorkspace(tx, workspace.project.workspaceId);
+    const issue = await tx.issue.findUniqueOrThrow({ where: { id: issueId } });
     const membership = await tx.projectMember.findUnique({
-      where: {
-        userId_projectId: {
-          userId,
-          projectId: issue.projectId,
-        },
-      },
-      select: { role: true },
+      where: { userId_projectId: { userId, projectId: issue.projectId } },
     });
-
-    if (!membership) {
-      throw new ApiError(403, "Not a project member");
+    if (!membership) throw new ApiError(403, "Not a project member");
+    if (expectedVersion !== undefined && expectedVersion !== issue.version) {
+      throw new ApiError(409, "This issue changed. Reload and try again.");
     }
-
-    if (issue.stateId === targetStateId) {
-      throw new ApiError(400, "Issue already in this state");
-    }
-
-    // OWNER and ADMIN can move issues to any state freely
-    // MEMBER role must follow defined workflow transitions
-    const isPrivileged = membership.role === "OWNER" || membership.role === "ADMIN";
-
-    if (!isPrivileged) {
-      const transition = await tx.workflowTransition.findFirst({
-        where: {
-          projectId: issue.projectId,
-          fromStateId: issue.stateId,
-          toStateId: targetStateId,
-        },
-        select: { allowedRoles: true },
-      });
-
-      if (!transition) {
-        throw new ApiError(400, "Invalid state transition");
-      }
-
-      if (!transition.allowedRoles.includes(membership.role)) {
-        throw new ApiError(403, "You are not allowed to perform this transition");
-      }
-    }
-
-    const targetState = await tx.workflowState.findFirst({
+    const state = await tx.workflowState.findFirst({
       where: { id: targetStateId, projectId: issue.projectId },
-      select: { name: true },
     });
+    if (!state) throw new ApiError(404, "Target state not found");
 
-    if (!targetState) {
-      throw new ApiError(404, "Target state not found");
-    }
-
-    if (targetState.name === "DONE") {
-      const unresolvedBlocker = await tx.issueDependency.findFirst({
-        where: {
-          blockedId: issue.id,
-          blocker: { stateId: { not: targetStateId } },
-        },
+    const stateChanged = issue.stateId !== targetStateId;
+    if (!stateChanged && beforeIssueId === undefined) return issue;
+    if (stateChanged) {
+      const transitions = await tx.workflowTransition.findMany({
+        where: { projectId: issue.projectId, fromStateId: issue.stateId },
       });
-
-      if (unresolvedBlocker) {
-        throw new ApiError(400, "Cannot move to DONE while blockers are unresolved");
+      if (!canMoveIssue(transitions, membership.role, issue.stateId, targetStateId)) {
+        throw new ApiError(403, state.name === "DONE" ? "An owner or admin must approve this issue." : "Your project role cannot move this issue there.");
+      }
+      if (state.name === "DONE") {
+        const dependency = await tx.issueDependency.findFirst({
+          where: { blockedId: issue.id, blocker: { stateId: { not: targetStateId }, isDeleted: false } },
+          select: { blocker: { select: { key: true } } },
+        });
+        if (dependency) throw new ApiError(409, `Resolve ${dependency.blocker.key} before moving this issue to Done.`);
       }
     }
+    const position = await positionBefore(tx, issue.projectId, targetStateId, issueId, beforeIssueId);
+    const result = await tx.issue.updateMany({
+      where: { id: issueId, version: issue.version },
+      data: { stateId: targetStateId, position, version: { increment: 1 } },
+    });
+    if (!result.count) throw new ApiError(409, "This issue changed. Reload and try again.");
 
-    try {
-      const updated = await tx.issue.update({
-        where: {
-          id: issue.id,
-          version: issue.version,
-        },
-        data: {
-          stateId: targetStateId,
-          version: { increment: 1 },
-        },
-      });
-
+    if (stateChanged) {
       await tx.issueActivity.create({
-        data: {
-          issueId: issue.id,
-          userId,
-          field: "state",
-           fromValue: issue.stateId,
-             toValue: targetStateId,
-        },
+        data: { issueId, userId, field: "state", fromValue: issue.stateId, toValue: targetStateId },
       });
-       await deleteCache(`board:${issue.projectId}`);
-    await deleteCache(`analytics:${issue.projectId}`);
-      return updated;
-    } catch (error) {
-      // version mismatch = concurrent update
-      throw new ApiError(
-        409,
-        "Issue was updated by someone else. Please refresh and try again."
-      );
     }
+    return tx.issue.findUniqueOrThrow({ where: { id: issueId } });
   });
-}; 
+  await publishIssueChange(result.projectId, issueId);
+  return result;
+};
 
 export const addIssueDependencyService = async (
   issueId: string,
   userId: string,
   blockerId: string
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true },
@@ -327,10 +288,10 @@ export const addIssueDependencyService = async (
         toValue: blockerId,
       },
     });
-    await deleteCache(`board:${issue.projectId}`);
-    await deleteCache(`analytics:${issue.projectId}`);
-    return dependency;
+    return { projectId: issue.projectId, dependency };
   });
+  await publishIssueChange(result.projectId, issueId);
+  return result.dependency;
 };
 
 export const removeIssueDependencyService = async (
@@ -338,7 +299,7 @@ export const removeIssueDependencyService = async (
   userId: string,
   blockerId: string
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
       select: { id: true, projectId: true },
@@ -387,10 +348,10 @@ export const removeIssueDependencyService = async (
         toValue: null,
       },
     });
-    await deleteCache(`board:${issue.projectId}`);
-    await deleteCache(`analytics:${issue.projectId}`);
-    return { success: true };
+    return { projectId: issue.projectId };
   });
+  await publishIssueChange(result.projectId, issueId);
+  return { success: true };
 };
 
 export const getIssueActivityService = async (
@@ -437,9 +398,10 @@ export const updateIssueService = async (
     priority?: IssuePriority;
     assigneeId?: string | null;
     dueDate?: Date | null;
-  }
+  },
+  expectedVersion?: number,
 ) => {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
 
     const issue = await tx.issue.findUnique({
       where: { id: issueId },
@@ -480,6 +442,11 @@ export const updateIssueService = async (
       throw new ApiError(400, "Assignee must be a project member");
     }
 
+    if (expectedVersion !== undefined && expectedVersion !== issue.version) {
+      throw new ApiError(409, "This issue changed while you were editing. Reload its details and try again.");
+    }
+
+    let notifyAssignee: string | null = null;
     const activities = [];
 
     if (data.title && data.title !== issue.title) {
@@ -513,9 +480,7 @@ export const updateIssueService = async (
         toValue: data.assigneeId ?? null,
       });
 
-      if(data.assigneeId){
-        await createNotificationService(data.assigneeId, "ISSUE_ASSIGNED", issue.id);
-      }
+      if (data.assigneeId !== userId) notifyAssignee = data.assigneeId;
     }
 
     if (data.dueDate !== undefined) {
@@ -529,7 +494,7 @@ export const updateIssueService = async (
       (data as any).isOverdueNotified = false;
     }
 
-    const updated = await tx.issue.update({
+    const write = await tx.issue.updateMany({
       where: {
         id: issue.id,
         version: issue.version,
@@ -539,6 +504,9 @@ export const updateIssueService = async (
         version: { increment: 1 },
       },
     });
+
+    if (!write.count) throw new ApiError(409, "This issue changed while you were editing. Reload its details and try again.");
+    const updated = await tx.issue.findUniqueOrThrow({ where: { id: issueId } });
 
     if (activities.length > 0) {
       await tx.issueActivity.createMany({
@@ -551,10 +519,11 @@ export const updateIssueService = async (
         })),
       });
     }
-    await deleteCache(`board:${issue.projectId}`);
-    await deleteCache(`analytics:${issue.projectId}`);
-    return updated;
+    return { projectId: issue.projectId, updated, notifyAssignee };
   });
+  await publishIssueChange(result.projectId, issueId);
+  if (result.notifyAssignee) await createNotificationService(result.notifyAssignee, "ISSUE_ASSIGNED", issueId);
+  return result.updated;
 };
 
 export const getProjectBoardService = async (projectId: string, userId: string) => {
@@ -581,6 +550,7 @@ export const getProjectBoardService = async (projectId: string, userId: string) 
       },
     }),
     prisma.issue.findMany({
+      orderBy: [{ position: "asc" }, { id: "asc" }],
       where: {
         projectId,
         isDeleted: false,
