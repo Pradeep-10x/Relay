@@ -1,0 +1,8 @@
+.gitignore
+todo
+Android/
+
+
+/.env
+
+/docs/
