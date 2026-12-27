@@ -32,7 +32,7 @@ app.use(cors({
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
-app.set("trust proxy", true); 
+app.set("trust proxy", 1);
 app.use(rateLimiter);
 app.use(httpLogger);
 
