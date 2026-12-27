@@ -1,3 +1,4 @@
+import { NotificationsProvider } from '@/hooks/useNotifications';
 import { Realtime } from '@/components/Realtime';
 import { WorkspaceNavigation } from '@/components/WorkspaceNavigation';
 import { Sidebar } from '@/components/Sidebar';
@@ -10,6 +11,7 @@ export default function MainLayout({
 }) {
   return (
     <Realtime>
+    <NotificationsProvider>
     <WorkspaceNavigation>
     <div className="relay-shell flex h-dvh overflow-hidden">
       <Sidebar />
@@ -21,6 +23,7 @@ export default function MainLayout({
       </div>
     </div>
     </WorkspaceNavigation>
+    </NotificationsProvider>
     </Realtime>
   );
 }

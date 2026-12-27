@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { getWork, getWorkspaceOverview, searchWork, workQuery } from "./work.service.js";
 import { Router } from "express";
 import { previewWorkspaceInvite } from "./workspace.service.js";
 import { authMiddleware } from "../../middleware/auth.middleware.js";
@@ -84,6 +86,17 @@ router.get("/", authMiddleware, getWorkspaces);
  *       200:
  *         description: Member added successfully
  */
+router.get("/:workspaceId/work", authMiddleware, async (req, res) => {
+  res.json(await getWork(req.user!.id, String(req.params.workspaceId), workQuery.parse(req.query)));
+});
+router.get("/:workspaceId/search", authMiddleware, async (req, res) => {
+  const query = z.string().trim().min(1).max(100).parse(req.query.q);
+  res.json(await searchWork(req.user!.id, String(req.params.workspaceId), query));
+});
+router.get("/:workspaceId/overview", authMiddleware, async (req, res) => {
+  res.json(await getWorkspaceOverview(req.user!.id, String(req.params.workspaceId)));
+});
+
 router.post("/:workspaceId/add", authMiddleware, addMemberToWorkspace);
 
 /**

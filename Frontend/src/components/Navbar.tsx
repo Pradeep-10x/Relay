@@ -1,13 +1,16 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Search, Bell, Menu, X } from 'lucide-react';
+import { Search, Bell, Menu, X, Plus } from 'lucide-react';
 import { Inter } from 'next/font/google';
 import { useUser } from '@/hooks/useUser';
 import { useProjects } from '@/hooks/useProjects';
 import Link from 'next/link';
 import { Sidebar } from './Sidebar';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api';
+import { useNotifications } from '@/hooks/useNotifications';
+import { CreateIssueModal } from './CreateIssueModal';
 
 const firaSans = Inter({ 
     weight: ['400', '500', '600', '700'],
@@ -19,6 +22,13 @@ export function Navbar() {
     const { user } = useUser();
     const { projects, workspace, workspaces } = useProjects();
     const router = useRouter();
+    const pathname = usePathname();
+    const { notifications } = useNotifications();
+    const unread = notifications.filter(item => !item.read).length;
+    const [createIn, setCreateIn] = useState('');
+    const projectPicker = useRef<HTMLDialogElement>(null);
+    const [matches, setMatches] = useState<{ projects: { id: string; name: string; key: string }[]; issues: { id: string; title: string; key: string }[] }>({ projects: [], issues: [] });
+    const [searchStatus, setSearchStatus] = useState('');
     const drawer = useRef<HTMLDialogElement>(null);
     const [menuOpen, setMenuOpen] = useState(false);
 
@@ -44,9 +54,28 @@ export function Navbar() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    const filteredProjects = projects.filter((p: any) => 
-        p.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    useEffect(() => {
+        const term = searchTerm.trim();
+        if (!term || !workspace || !isSearchOpen) return;
+        const controller = new AbortController();
+        const timer = window.setTimeout(async () => {
+            try {
+                const result = await apiFetch(`/api/v1/workspace/${workspace.id}/search?q=${encodeURIComponent(term)}`, { signal: controller.signal });
+                if (!result.ok) throw new Error();
+                setMatches(await result.json());
+                setSearchStatus('');
+            } catch {
+                if (!controller.signal.aborted) setSearchStatus('Couldn’t search. Try again.');
+            }
+        }, 230);
+        return () => { clearTimeout(timer); controller.abort(); };
+    }, [isSearchOpen, searchTerm, workspace]);
+
+    function createIssue() {
+        const current = projects.find(project => pathname === `/project/${project.id}`);
+        if (current || projects.length === 1) setCreateIn((current ?? projects[0]).id);
+        else projectPicker.current?.showModal();
+    }
 
     return (
         <header className={`h-16 bg-white/80 backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-6 sticky top-0 z-40 shrink-0 border-b border-zinc-200/80 ${firaSans.className}`}>
@@ -75,11 +104,13 @@ export function Navbar() {
                     <Search size={16} className="text-zinc-400 shrink-0" />
                     <input
                         type="text"
-                        aria-label="Search projects" onKeyDown={event => { if (event.key === "Escape") setIsSearchOpen(false); }}
-                        placeholder="Search projects…"
+                        aria-label="Search projects and issues" onKeyDown={event => { if (event.key === "Escape") setIsSearchOpen(false); }}
+                        placeholder="Search work…"
                         value={searchTerm}
                         onChange={(e) => {
                             setSearchTerm(e.target.value);
+                            setMatches({ projects: [], issues: [] });
+                            setSearchStatus(e.target.value.trim() ? 'Searching…' : '');
                             setIsSearchOpen(true);
                         }}
                         onFocus={() => setIsSearchOpen(true)}
@@ -90,37 +121,35 @@ export function Navbar() {
                 {/* Search Dropdown */}
                 {isSearchOpen && searchTerm && (
                     <div className="absolute top-full left-0 mt-3 w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md shadow-lg py-2 z-50 overflow-hidden max-h-[300px] overflow-y-auto custom-scrollbar">
-                        {filteredProjects.length > 0 ? (
-                            filteredProjects.map((project: any) => (
-                                <button
-                                    key={project.id}
-                                    onClick={() => {
-                                        setSearchTerm("");
-                                        setIsSearchOpen(false);
-                                        router.push(`/project/${project.id}`);
-                                    }}
-                                    className="w-full text-left px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-3 transition-colors text-sm text-zinc-700 dark:text-zinc-300"
-                                >
-                                    <div className="w-6 h-6 rounded flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shrink-0">
-                                        <img src="/projects_icon_142976.svg" alt="Project" className="w-3.5 h-3.5 dark:invert opacity-70" />
-                                    </div>
-                                    <span className="font-medium truncate">{project.name}</span>
-                                </button>
-                            ))
-                        ) : (
-                            <div className="px-5 py-4 text-sm text-zinc-500 text-center">
-                                No projects found matching "{searchTerm}"
-                            </div>
-                        )}
+                        {matches.issues.map(issue => <Link key={issue.id} href={`/issue/${issue.id}`}
+                            onClick={() => { setSearchTerm(''); setIsSearchOpen(false); }}
+                            className="block px-4 py-2 text-sm text-zinc-800 hover:bg-zinc-100">
+                            <span className="mr-2 font-mono text-xs text-zinc-500">{issue.key}</span>{issue.title}
+                        </Link>)}
+                        {matches.projects.map(project => <Link key={project.id} href={`/project/${project.id}`}
+                            onClick={() => { setSearchTerm(''); setIsSearchOpen(false); }}
+                            className="block px-4 py-2 text-sm text-zinc-800 hover:bg-zinc-100">
+                            <span className="mr-2 font-mono text-xs text-zinc-500">{project.key}</span>{project.name}
+                        </Link>)}
+                        {!matches.issues.length && !matches.projects.length && <p role="status" className="px-4 py-3 text-xs text-zinc-500">{searchStatus || 'No matching work.'}</p>}
                     </div>
                 )}
             </div>
 
+            {projects.length > 0 && <button type="button" onClick={createIssue} aria-label="Create issue" className="flex shrink-0 items-center gap-1 rounded-md bg-zinc-900 px-2 py-2 text-xs text-white"><Plus size={15} /><span className="hidden sm:inline">Issue</span></button>}
+            <dialog ref={projectPicker} className="m-auto w-[min(92vw,380px)] rounded-lg border p-5 backdrop:bg-black/40">
+                <form method="dialog" className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Choose a project</h2><button aria-label="Close project picker"><X size={16} /></button></form>
+                <div className="grid gap-2">{projects.map(project => <button key={project.id} type="button" className="rounded border px-3 py-2 text-left text-sm"
+                    onClick={() => { projectPicker.current?.close(); setCreateIn(project.id); }}>{project.name}</button>)}</div>
+            </dialog>
+            {createIn && <CreateIssueModal isOpen projectId={createIn} onClose={() => setCreateIn('')} onSuccess={id => router.push(`/issue/${id}`)} />}
+
             {/* Right Nav Actions */}
             <div className="flex items-center gap-1 sm:gap-4 sm:pl-4">
                 {/* Notification Bell */}
-                <Link href="/notifications" aria-label="Notifications" className="w-9 h-9 flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors relative shrink-0">
+                <Link href="/notifications" aria-label={unread ? `Inbox, ${unread} unread` : "Inbox"} className="w-9 h-9 flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors relative shrink-0">
                     <Bell size={18} strokeWidth={2} />
+                    {!!unread && <span className="absolute right-0 top-0 rounded-full bg-rose-600 px-1 text-[9px] text-white">{unread}</span>}
                 </Link>
 
                 <div className="w-px h-6 bg-zinc-200" />

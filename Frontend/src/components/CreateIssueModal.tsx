@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { useToast } from '@/components/providers';
 import React, { useState } from 'react';
@@ -16,7 +17,7 @@ interface CreateIssueModalProps {
     isOpen: boolean;
     onClose: () => void;
     projectId: string;
-    onSuccess?: () => void;
+    onSuccess?: (issueId: string) => void;
 }
 
 export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: CreateIssueModalProps) {
@@ -54,7 +55,8 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                 setPriority('MEDIUM');
                 setAssigneeId('');
                 setDueDate('');
-                if (onSuccess) onSuccess();
+                const issue = await res.json();
+                onSuccess?.(issue.id);
                 onClose();
             } else {
                 const data = await res.json();
@@ -69,7 +71,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
 
     if (!isOpen) return null;
 
-    return (
+    return createPortal(
         <AnimatePresence>
             <motion.div
                 initial={{ opacity: 0 }}
@@ -79,6 +81,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                 className={`fixed inset-0 bg-zinc-900/40 z-[120] backdrop-blur-sm flex items-center justify-center p-4 font-sans ${firaSans.className}`}
             >
                 <motion.div
+                    role="dialog" aria-modal="true" aria-labelledby="create-issue-heading"
                     initial={{ scale: 0.95, y: 20, opacity: 0 }}
                     animate={{ scale: 1, y: 0, opacity: 1 }}
                     exit={{ scale: 0.95, y: -20, opacity: 0 }}
@@ -87,7 +90,7 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                     className="w-full max-w-lg bg-white border border-zinc-200 rounded-lg shadow-pop max-h-[calc(100dvh-2rem)] overflow-y-auto flex flex-col"
                 >
                     <header className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
-                        <h2 className="text-[16px] font-semibold tracking-tight text-zinc-900">Create new issue</h2>
+                        <h2 id="create-issue-heading" className="text-[16px] font-semibold tracking-tight text-zinc-900">Create new issue</h2>
                         <button 
                             aria-label="Close issue form" onClick={onClose}
                             className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
@@ -184,6 +187,6 @@ export function CreateIssueModal({ isOpen, onClose, projectId, onSuccess }: Crea
                     </form>
                 </motion.div>
             </motion.div>
-        </AnimatePresence>
+        </AnimatePresence>, document.body
     );
 }
